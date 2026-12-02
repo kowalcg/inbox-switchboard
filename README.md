@@ -118,6 +118,10 @@ Other commands: `… status` shows where things are stored and which mailboxes a
 }
 ```
 
+One-click install:
+
+[![Add to Cursor](https://img.shields.io/badge/Add_to_Cursor-111111?style=for-the-badge)](cursor://anysphere.cursor-deeplink/mcp/install?name=inbox-switchboard&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImdpdGh1Yjprb3dhbGNnL2luYm94LXN3aXRjaGJvYXJkIl19)  [![Add to VS Code](https://img.shields.io/badge/Add_to_VS_Code-0078d4?style=for-the-badge)](https://insiders.vscode.dev/redirect/mcp/install?name=inbox-switchboard&config=%7B%22name%22%3A%22inbox-switchboard%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22github%3Akowalcg/inbox-switchboard%22%5D%7D)
+
 Prefer a fixed copy you control? Download [`server.mjs`](plugins/inbox-switchboard/server.mjs) and use `"command": "node", "args": ["/full/path/to/server.mjs"]` instead.
 
 ### 4. Connect your mailboxes
