@@ -11,7 +11,7 @@ Add this server to the MCP settings:
   "mcpServers": {
     "inbox-switchboard": {
       "command": "npx",
-      "args": ["-y", "github:kowalcg/inbox-switchboard"]
+      "args": ["-y", "inbox-switchboard"]
     }
   }
 }
@@ -24,7 +24,7 @@ Optional: add `"env": { "INBOX_SWITCHBOARD_NO_SEND": "1" }` for drafts-only mode
 The server needs the person's own Google OAuth client (Desktop app type). Do NOT ask them to paste it into the chat and do not open, read or print the downloaded `client_secret…json` file. Walk them through https://www.gregkowalczyk.com/tools/inbox-switchboard/#step-1, then tell them to run this in their own terminal:
 
 ```
-npx -y github:kowalcg/inbox-switchboard setup
+npx -y inbox-switchboard setup
 ```
 
 This stores the key in the computer's password vault and deletes the download.

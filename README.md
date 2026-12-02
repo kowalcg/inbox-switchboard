@@ -10,6 +10,8 @@
 </p>
 
 <p align="center">
+  <a href="https://www.npmjs.com/package/inbox-switchboard"><img alt="npm inbox-switchboard" src="https://img.shields.io/npm/v/inbox-switchboard?color=cb3837&label=npm"></a>
+  <a href="https://registry.modelcontextprotocol.io/v0/servers?search=inbox-switchboard"><img alt="Official MCP Registry io.github.kowalcg/inbox-switchboard" src="https://img.shields.io/badge/MCP_Registry-io.github.kowalcg%2Finbox--switchboard-12171d"></a>
   <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-f06000">
   <img alt="Node 18+" src="https://img.shields.io/badge/node-18%2B-12171d">
   <img alt="Zero dependencies" src="https://img.shields.io/badge/dependencies-0-12171d">
@@ -58,7 +60,7 @@ Work in my browser, one step at a time, and tell me what you are about to click 
 Stop and let me handle any sign-in, password or billing screen myself. Do not change anything else
 in my Google account. The downloaded JSON file is a secret: do not open it, read it, or show its
 contents, and never ask me to paste it into this chat. When it has downloaded, just tell me to run
-"npx -y github:kowalcg/inbox-switchboard setup" in my own terminal.
+"npx -y inbox-switchboard setup" in my own terminal.
 ```
 
 **The manual way:**
@@ -78,7 +80,7 @@ Google renames these screens from time to time. The names above were checked in 
 Open a terminal (Terminal on a Mac, PowerShell on Windows) and run:
 
 ```bash
-npx -y github:kowalcg/inbox-switchboard setup
+npx -y inbox-switchboard setup
 ```
 
 It finds the `client_secret…json` file in your Downloads folder, stores the key in your computer's password vault, and deletes the download. You should see:
@@ -112,7 +114,7 @@ Other commands: `… status` shows where things are stored and which mailboxes a
   "mcpServers": {
     "inbox-switchboard": {
       "command": "npx",
-      "args": ["-y", "github:kowalcg/inbox-switchboard"]
+      "args": ["-y", "inbox-switchboard"]
     }
   }
 }
@@ -120,7 +122,9 @@ Other commands: `… status` shows where things are stored and which mailboxes a
 
 One-click install:
 
-[![Add to Cursor](https://img.shields.io/badge/Add_to_Cursor-111111?style=for-the-badge)](cursor://anysphere.cursor-deeplink/mcp/install?name=inbox-switchboard&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImdpdGh1Yjprb3dhbGNnL2luYm94LXN3aXRjaGJvYXJkIl19)  [![Add to VS Code](https://img.shields.io/badge/Add_to_VS_Code-0078d4?style=for-the-badge)](https://insiders.vscode.dev/redirect/mcp/install?name=inbox-switchboard&config=%7B%22name%22%3A%22inbox-switchboard%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22github%3Akowalcg/inbox-switchboard%22%5D%7D)
+[![Add to Cursor](https://img.shields.io/badge/Add_to_Cursor-111111?style=for-the-badge)](cursor://anysphere.cursor-deeplink/mcp/install?name=inbox-switchboard&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImluYm94LXN3aXRjaGJvYXJkIl19)  [![Add to VS Code](https://img.shields.io/badge/Add_to_VS_Code-0078d4?style=for-the-badge)](https://insiders.vscode.dev/redirect/mcp/install?name=inbox-switchboard&config=%7B%22name%22%3A%22inbox-switchboard%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22inbox-switchboard%22%5D%7D)
+
+The older form `npx -y github:kowalcg/inbox-switchboard` still works if you would rather install from GitHub.
 
 Prefer a fixed copy you control? Download [`server.mjs`](plugins/inbox-switchboard/server.mjs) and use `"command": "node", "args": ["/full/path/to/server.mjs"]` instead.
 
@@ -245,7 +249,7 @@ What to keep in mind:
 
 | Problem | Fix |
 |---|---|
-| "Setup needed: no Google key is stored yet" | Run `npx -y github:kowalcg/inbox-switchboard setup` in your terminal after downloading the key (step 2). |
+| "Setup needed: no Google key is stored yet" | Run `npx -y inbox-switchboard setup` in your terminal after downloading the key (step 2). |
 | `403 access_denied` at sign-in | The app is External + Testing and this mailbox is not a test user. Publish the app (step 1). |
 | A mailbox stops working after a week | Same cause: app still in Testing. Publish it, then reconnect the mailbox. |
 | "Wrong account" after approving | You picked a different Google account than the one requested. Ask for a new link. |

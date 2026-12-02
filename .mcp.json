@@ -2,7 +2,7 @@
   "mcpServers": {
     "inbox-switchboard": {
       "command": "npx",
-      "args": ["-y", "github:kowalcg/inbox-switchboard"]
+      "args": ["-y", "inbox-switchboard"]
     }
   }
 }

@@ -10,4 +10,4 @@ If you find a security issue, please do not open a public issue. Use GitHub's pr
 
 1. Remove the app's access at https://myaccount.google.com/permissions for each mailbox.
 2. In Google Cloud Console, open Google Auth Platform → Clients and delete the client (or reset its secret).
-3. Run `npx -y github:kowalcg/inbox-switchboard forget` to clear the password vault, then set up again with a new key.
+3. Run `npx -y inbox-switchboard forget` to clear the password vault, then set up again with a new key.

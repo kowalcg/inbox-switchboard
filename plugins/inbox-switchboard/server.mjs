@@ -19,7 +19,7 @@ const TOKENS_FILE = join(HOME, 'tokens.json');
 const SCOPE = 'https://www.googleapis.com/auth/gmail.modify';
 const NO_SEND = /^(1|true|yes|on)$/i.test(process.env.INBOX_SWITCHBOARD_NO_SEND || '');
 const SERVICE = process.env.INBOX_SWITCHBOARD_SERVICE || 'inbox-switchboard';
-const SETUP_COMMAND = 'npx -y github:kowalcg/inbox-switchboard setup';
+const SETUP_COMMAND = 'npx -y inbox-switchboard setup';
 const VERSION = '1.1.0';
 
 // A stray error (a port clash, a dropped socket) must never kill the server.
