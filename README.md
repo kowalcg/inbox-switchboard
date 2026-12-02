@@ -24,7 +24,7 @@
 Most AI assistants let you connect a single inbox. If you run a business you probably have several: your own, support@, billing@, a personal Gmail. Inbox Switchboard is a small MCP server that puts any number of them behind one connection. Claude (or any MCP client) can search, read, label, draft and send from each, and always knows which mailbox it is working in.
 
 - One server, unlimited mailboxes (Google Workspace and personal Gmail both work)
-- 21 tools: search, read threads and attachments, labels, archive, spam, trash, drafts, replies, forwards, send
+- 21 tools: search, read threads and attachments, labels, archive, spam, trash, drafts, replies, forwards, send ([what each one does](#the-21-tools))
 - Your mail stays between your computer and Google. There is no middleman server and nobody else's keys are involved
 - Zero dependencies: one JavaScript file, needs only Node 18+
 - Cannot permanently delete mail (it uses Google's `gmail.modify` permission, which does not allow it)
@@ -119,19 +119,77 @@ It gives you a Google sign-in link. Open it, pick that account, approve. Repeat 
 
 > List my mailboxes, then show me unread mail from this week in each one.
 
-## Tools
+## What it does
 
-| Tool | What it does |
-|---|---|
-| `list_mailboxes` | Shows connected mailboxes |
-| `authorize_mailbox` | Connects (or reconnects) a mailbox |
-| `remove_mailbox` | Disconnects a mailbox |
-| `search_mail` | Gmail search syntax, including archived mail |
-| `get_message`, `get_thread`, `get_attachment` | Read mail |
-| `list_labels`, `create_label`, `apply_labels` | Labels |
-| `mark_read`, `star_mail`, `archive_mail`, `mark_spam`, `trash_mail` | Organise |
-| `draft_mail`, `reply_draft` | Write drafts (plain text or HTML, with CC/BCC) |
-| `send_mail`, `reply_mail`, `send_draft`, `forward_mail` | Send |
+Inbox Switchboard gives your AI assistant 21 actions ("tools") it can use in any mailbox you have connected. You never call them yourself. You ask in plain words, and the assistant picks the right tools and the right mailbox.
+
+**What that lets you do**
+
+- **One search across every inbox.** "Check all my mailboxes for anything from our accountant this month."
+- **Clear a shared inbox.** "Draft replies to the five oldest unanswered emails in support@." You review the drafts and send.
+- **Chase paperwork.** "Find last week's invoices in billing@, save the PDFs' details and list who has not paid."
+- **Tidy up.** "Archive the newsletters in my personal Gmail, label the receipts, and mark the rest read."
+- **Reply from the right address.** A customer email to support@ is answered from support@, not from your personal account.
+- **Daily brief.** "Give me the three things that need me today across all inboxes."
+
+Every tool except `list_mailboxes` and `authorize_mailbox` takes an `account` (the mailbox address), so the assistant always states which inbox it is acting in.
+
+### The 21 tools
+
+**Mailboxes (3)**
+
+| Tool | What it does | Example request |
+|---|---|---|
+| `list_mailboxes` | Lists every mailbox that is connected. The assistant calls this first. | "Which inboxes can you see?" |
+| `authorize_mailbox` | Connects a new mailbox, or reconnects one whose access expired. Returns a Google sign-in link for you to approve. | "Connect my mailbox billing@mycompany.com" |
+| `remove_mailbox` | Disconnects a mailbox by deleting its saved sign-in from your computer. | "Disconnect my personal Gmail" |
+
+**Find and read (4)**
+
+| Tool | What it does | Example request |
+|---|---|---|
+| `search_mail` | Searches one mailbox with Gmail's own search language (`from:`, `newer_than:7d`, `has:attachment`…), including archived mail. Returns up to 100 results a page. | "Anything from Amy in the last week?" |
+| `get_message` | Opens one email: sender, subject, body and the list of attachments. | "Open the latest one" |
+| `get_thread` | Reads a whole conversation, every message in order. | "Summarise this thread" |
+| `get_attachment` | Fetches one attachment from an email. | "What does the attached quote say?" |
+
+**Labels (3)**
+
+| Tool | What it does | Example request |
+|---|---|---|
+| `list_labels` | Lists the labels (folders) in a mailbox. | "What labels do I have in support@?" |
+| `create_label` | Creates a new label. | "Make a label called Receipts 2026" |
+| `apply_labels` | Adds or removes labels on one or many emails. | "Label these five as Receipts 2026" |
+
+**Organise (5)**
+
+| Tool | What it does | Example request |
+|---|---|---|
+| `mark_read` | Marks emails read or unread. | "Mark the newsletters as read" |
+| `star_mail` | Stars or unstars emails. | "Star anything from the bank" |
+| `archive_mail` | Removes emails from the inbox but keeps them in All Mail. | "Archive everything older than a month" |
+| `mark_spam` | Sends emails to Spam, or rescues them from it. | "That one is spam" |
+| `trash_mail` | Moves emails to Trash. Gmail keeps them 30 days; nothing is deleted for good. | "Bin these three" |
+
+**Write (2)**
+
+| Tool | What it does | Example request |
+|---|---|---|
+| `draft_mail` | Writes a new email and leaves it in Drafts. Plain text or HTML, with CC and BCC. | "Draft a note to Sam about Friday" |
+| `reply_draft` | Writes a reply inside the existing conversation and leaves it in Drafts. Reply or reply-all. | "Draft a reply saying yes" |
+
+**Send (4)**
+
+| Tool | What it does | Example request |
+|---|---|---|
+| `send_mail` | Sends a new email from the mailbox you name. | "Send it from billing@" |
+| `reply_mail` | Sends a reply in the existing conversation. | "Reply that we ship Monday" |
+| `send_draft` | Sends a draft that is already in the mailbox. | "Looks good, send that draft" |
+| `forward_mail` | Forwards an email with its attachments. Makes a draft unless told to send now. | "Forward this to my bookkeeper" |
+
+The assistant is told to confirm recipients and wording with you before any of the four send tools. With drafts-only mode on (see Options), `send_mail`, `reply_mail` and `send_draft` are removed and `forward_mail` can only create drafts, which leaves 18 tools.
+
+**What it cannot do:** permanently delete mail, change Gmail settings or filters, read contacts or calendar, or touch any mailbox you have not connected.
 
 ## Options
 
