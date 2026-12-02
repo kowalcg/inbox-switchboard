@@ -1,0 +1,39 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.kowalcg/inbox-switchboard",
+  "title": "Inbox Switchboard",
+  "description": "Connect every Gmail inbox to your AI through one local MCP server: search, read, draft and send.",
+  "websiteUrl": "https://www.gregkowalczyk.com/tools/inbox-switchboard/",
+  "repository": {
+    "url": "https://github.com/kowalcg/inbox-switchboard",
+    "source": "github"
+  },
+  "version": "1.1.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "inbox-switchboard",
+      "version": "1.1.0",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "INBOX_SWITCHBOARD_NO_SEND",
+          "description": "Set to 1 for drafts-only mode: removes send_mail, reply_mail and send_draft, and stops forward_mail from sending.",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": false
+        },
+        {
+          "name": "INBOX_SWITCHBOARD_VAULT",
+          "description": "Set to 'file' only on computers with no password vault (for example a headless Linux server).",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}
