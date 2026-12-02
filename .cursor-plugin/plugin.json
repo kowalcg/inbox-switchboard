@@ -1,0 +1,14 @@
+{
+  "name": "inbox-switchboard",
+  "version": "1.1.0",
+  "description": "Connect every Gmail inbox to your AI through one local MCP server: search, read, draft and send.",
+  "author": {
+    "name": "Greg Kowalczyk",
+    "url": "https://www.gregkowalczyk.com/"
+  },
+  "homepage": "https://www.gregkowalczyk.com/tools/inbox-switchboard/",
+  "repository": "https://github.com/kowalcg/inbox-switchboard",
+  "license": "MIT",
+  "keywords": ["gmail", "email", "mcp", "multiple-accounts"],
+  "logo": "logo.png"
+}

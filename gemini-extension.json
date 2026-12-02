@@ -1,0 +1,11 @@
+{
+  "name": "inbox-switchboard",
+  "version": "1.1.0",
+  "description": "Connect every Gmail inbox to your AI through one local MCP server: search, read, draft and send.",
+  "mcpServers": {
+    "inbox-switchboard": {
+      "command": "npx",
+      "args": ["-y", "inbox-switchboard"]
+    }
+  }
+}
