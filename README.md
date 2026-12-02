@@ -1,0 +1,149 @@
+# Inbox Switchboard
+
+**Connect every Gmail inbox to your AI, not just one.**
+
+Most AI assistants let you connect a single inbox. If you run a business you probably have several: your own, support@, billing@, a personal Gmail. Inbox Switchboard is a small MCP server that puts any number of them behind one connection. Claude (or any MCP client) can search, read, label, draft and send from each, and always knows which mailbox it is working in.
+
+- One server, unlimited mailboxes (Google Workspace and personal Gmail both work)
+- 21 tools: search, read threads and attachments, labels, archive, spam, trash, drafts, replies, forwards, send
+- Your mail stays between your computer and Google. There is no middleman server and nobody else's keys are involved
+- Zero dependencies: one JavaScript file, needs only Node 18+
+- Cannot permanently delete mail (it uses Google's `gmail.modify` permission, which does not allow it)
+- Optional drafts-only mode, so nothing is ever sent without you pressing Send in Gmail
+
+**Step-by-step guide with pictures:** [gregkowalczyk.com/tools/inbox-switchboard/](https://www.gregkowalczyk.com/tools/inbox-switchboard/)
+
+## How it works
+
+You create your own free Google "app" (an OAuth client) once. Each mailbox then signs in to that app through the normal Google consent screen. The sign-in tokens are saved on your computer in `~/.config/inbox-switchboard/`, readable only by you.
+
+## Setup (about 15 minutes, once)
+
+### 1. Create your Google key
+
+**The easy way: let your AI do the clicking.** If you use [Claude in Chrome](https://claude.com/chrome) or another browser agent, paste this:
+
+```
+Walk me through creating a Google OAuth client for a tool called Inbox Switchboard.
+Work in my browser, one step at a time, and tell me what you are about to click before you click it.
+1. Open console.cloud.google.com and create a new project named "Inbox Switchboard".
+2. In APIs & Services > Library, enable the Gmail API for that project.
+3. Open Google Auth Platform and click Get started. App name "Inbox Switchboard", my email for
+   support and contact. For Audience choose Internal if all my mailboxes are in one Google
+   Workspace; otherwise choose External.
+4. If you chose External: on the Audience page, click Publish app so the status is "In production".
+5. On the Clients page, create a client with application type "Desktop app", then download its JSON.
+Stop and let me handle any sign-in, password or billing screen myself. Do not change anything else
+in my Google account. When the JSON file is downloaded, tell me its name.
+```
+
+**The manual way:**
+
+1. Go to [console.cloud.google.com](https://console.cloud.google.com/) and create a new project (any name).
+2. Open **APIs & Services → Library**, find **Gmail API**, click **Enable**.
+3. Open **Google Auth Platform** and click **Get started**. Enter an app name and your email.
+   - If every mailbox is in the same Google Workspace, choose **Internal**. Done.
+   - Otherwise choose **External**. When the wizard finishes, open **Audience** and click **Publish app** so the status reads "In production". You do not need Google's verification for your own use; you will see an "unverified app" notice when signing in (click **Advanced → Go to app**).
+   - Do not leave an External app in "Testing": Google then expires every sign-in after 7 days.
+4. Open **Clients → Create client**. Application type: **Desktop app**. Create it, then **Download JSON**.
+
+Google renames these screens from time to time. The names above were checked in December 2026.
+
+### 2. Put the key where Inbox Switchboard looks for it
+
+Mac / Linux:
+
+```bash
+mkdir -p ~/.config/inbox-switchboard
+mv ~/Downloads/client_secret_*.json ~/.config/inbox-switchboard/oauth-client.json
+chmod 600 ~/.config/inbox-switchboard/oauth-client.json
+```
+
+Windows (PowerShell):
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.config\inbox-switchboard" | Out-Null
+Move-Item "$HOME\Downloads\client_secret_*.json" "$HOME\.config\inbox-switchboard\oauth-client.json"
+```
+
+### 3. Install
+
+**Claude Code:**
+
+```
+/plugin marketplace add kowalcg/inbox-switchboard
+/plugin install inbox-switchboard@inbox-switchboard
+```
+
+**Claude Desktop, Cursor, or any other MCP client:** download [`server.mjs`](plugins/inbox-switchboard/server.mjs) and add this to the client's MCP config (Claude Desktop: Settings → Developer → Edit Config):
+
+```json
+{
+  "mcpServers": {
+    "inbox-switchboard": {
+      "command": "node",
+      "args": ["/full/path/to/server.mjs"]
+    }
+  }
+}
+```
+
+### 4. Connect your mailboxes
+
+Ask your assistant:
+
+> Connect my mailbox you@yourcompany.com
+
+It gives you a Google sign-in link. Open it, pick that account, approve. Repeat for each mailbox. Then try:
+
+> List my mailboxes, then show me unread mail from this week in each one.
+
+## Tools
+
+| Tool | What it does |
+|---|---|
+| `list_mailboxes` | Shows connected mailboxes |
+| `authorize_mailbox` | Connects (or reconnects) a mailbox |
+| `remove_mailbox` | Disconnects a mailbox |
+| `search_mail` | Gmail search syntax, including archived mail |
+| `get_message`, `get_thread`, `get_attachment` | Read mail |
+| `list_labels`, `create_label`, `apply_labels` | Labels |
+| `mark_read`, `star_mail`, `archive_mail`, `mark_spam`, `trash_mail` | Organise |
+| `draft_mail`, `reply_draft` | Write drafts (plain text or HTML, with CC/BCC) |
+| `send_mail`, `reply_mail`, `send_draft`, `forward_mail` | Send |
+
+## Options
+
+Set these as environment variables in the MCP config (`"env": { ... }`):
+
+| Variable | Effect |
+|---|---|
+| `INBOX_SWITCHBOARD_NO_SEND=1` | Drafts only. Removes `send_mail`, `reply_mail` and `send_draft`, and blocks `forward_mail` from sending. Recommended while you are getting comfortable. |
+| `INBOX_SWITCHBOARD_HOME=/some/folder` | Keep `oauth-client.json` and `tokens.json` somewhere other than `~/.config/inbox-switchboard/`. |
+
+## Security notes
+
+- `oauth-client.json` and `tokens.json` give access to your mail. Keep them out of cloud-synced folders (Google Drive, Dropbox, iCloud) and never commit them to git.
+- The server asks the assistant to confirm with you before sending. For a hard guarantee, use `INBOX_SWITCHBOARD_NO_SEND=1`.
+- Email is untrusted input. A message can contain text written to trick an AI assistant; review what your assistant proposes before approving actions.
+- To revoke access completely, remove your app at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| "Setup needed: no Google OAuth client found" | The JSON from step 1 is not at `~/.config/inbox-switchboard/oauth-client.json`. |
+| `403 access_denied` at sign-in | The app is External + Testing and this mailbox is not a test user. Publish the app (step 1). |
+| A mailbox stops working after a week | Same cause: app still in Testing. Publish it, then reconnect the mailbox. |
+| "Wrong account" after approving | You picked a different Google account than the one requested. Ask for a new link. |
+| "authorization has expired or was revoked" | Ask your assistant to connect that mailbox again. |
+
+## Want it set up for you?
+
+I build AI systems inside small and medium-sized businesses. If you would rather have this installed, connected and working with your team's inboxes in one sitting, [get in touch](https://www.gregkowalczyk.com/contact/).
+
+Greg Kowalczyk · [gregkowalczyk.com](https://www.gregkowalczyk.com/)
+
+## License
+
+MIT. Not affiliated with or endorsed by Google. Gmail is a trademark of Google LLC.

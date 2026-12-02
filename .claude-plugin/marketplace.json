@@ -1,0 +1,14 @@
+{
+  "name": "inbox-switchboard",
+  "description": "Inbox Switchboard: connect every Gmail inbox to your AI through one MCP server.",
+  "owner": {
+    "name": "Greg Kowalczyk"
+  },
+  "plugins": [
+    {
+      "name": "inbox-switchboard",
+      "source": "./plugins/inbox-switchboard",
+      "description": "Connect any number of Gmail mailboxes to Claude through one MCP server: search, read, label, draft and send from each."
+    }
+  ]
+}

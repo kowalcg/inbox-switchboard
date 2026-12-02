@@ -1,0 +1,9 @@
+{
+  "name": "inbox-switchboard",
+  "description": "Connect any number of Gmail mailboxes to Claude through one MCP server: search, read, label, draft and send from each.",
+  "author": {
+    "name": "Greg Kowalczyk"
+  },
+  "license": "MIT",
+  "keywords": ["gmail", "email", "mcp", "multiple-accounts"]
+}

@@ -1,0 +1,8 @@
+# Credentials must never be committed. They belong in ~/.config/inbox-switchboard/
+oauth-client*.json
+client_secret*.json
+credentials*.json
+tokens*.json
+.env*
+node_modules/
+.DS_Store
