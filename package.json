@@ -1,6 +1,6 @@
 {
   "name": "inbox-switchboard",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Connect every Gmail inbox to your AI, not just one. A zero-dependency MCP server for multiple Gmail mailboxes.",
   "type": "module",
   "bin": {

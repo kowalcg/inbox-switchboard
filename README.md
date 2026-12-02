@@ -37,7 +37,7 @@ Most AI assistants let you connect a single inbox. If you run a business you pro
 
 <p align="center"><img src="docs/how-it-works.png" alt="Your inboxes connect to Inbox Switchboard on your computer, which connects to your AI assistant" width="820"></p>
 
-You create your own free Google "app" (an OAuth client) once. Each mailbox then signs in to that app through the normal Google consent screen. The sign-in tokens are saved on your computer in `~/.config/inbox-switchboard/`, readable only by you.
+You create your own free Google "app" (an OAuth client) once. Each mailbox then signs in to that app through the normal Google consent screen. The key and every sign-in are kept in your computer's password vault (Keychain on a Mac), never in a plain file and never in the chat.
 
 ## Setup (about 15 minutes, once)
 
@@ -56,7 +56,9 @@ Work in my browser, one step at a time, and tell me what you are about to click 
 4. If you chose External: on the Audience page, click Publish app so the status is "In production".
 5. On the Clients page, create a client with application type "Desktop app", then download its JSON.
 Stop and let me handle any sign-in, password or billing screen myself. Do not change anything else
-in my Google account. When the JSON file is downloaded, tell me its name.
+in my Google account. The downloaded JSON file is a secret: do not open it, read it, or show its
+contents, and never ask me to paste it into this chat. When it has downloaded, just tell me to run
+"npx -y github:kowalcg/inbox-switchboard setup" in my own terminal.
 ```
 
 **The manual way:**
@@ -71,22 +73,28 @@ in my Google account. When the JSON file is downloaded, tell me its name.
 
 Google renames these screens from time to time. The names above were checked in December 2026.
 
-### 2. Put the key where Inbox Switchboard looks for it
+### 2. Lock the key in your password vault
 
-Mac / Linux:
+Open a terminal (Terminal on a Mac, PowerShell on Windows) and run:
 
 ```bash
-mkdir -p ~/.config/inbox-switchboard
-mv ~/Downloads/client_secret_*.json ~/.config/inbox-switchboard/oauth-client.json
-chmod 600 ~/.config/inbox-switchboard/oauth-client.json
+npx -y github:kowalcg/inbox-switchboard setup
 ```
 
-Windows (PowerShell):
+It finds the `client_secret…json` file in your Downloads folder, stores the key in your computer's password vault, and deletes the download. You should see:
 
-```powershell
-New-Item -ItemType Directory -Force "$HOME\.config\inbox-switchboard" | Out-Null
-Move-Item "$HOME\Downloads\client_secret_*.json" "$HOME\.config\inbox-switchboard\oauth-client.json"
 ```
+Stored your Google key in macOS Keychain.
+Deleted the downloaded file: …/Downloads/client_secret_….json
+```
+
+**Three rules that keep the key safe**
+
+1. **Never paste the key into a chat**, including your AI assistant. You run the command; the assistant never sees the key.
+2. **Never email it or leave it in a shared or synced folder.** After setup there is no file left to leak.
+3. **If it ever gets out, cancel it.** Delete the client in Google Cloud Console and run `setup` again with a new one.
+
+Other commands: `… status` shows where things are stored and which mailboxes are connected. `… forget` removes the key and every sign-in from this computer.
 
 ### 3. Install
 
@@ -201,21 +209,24 @@ Set these as environment variables in the MCP config (`"env": { ... }`):
 | Variable | Effect |
 |---|---|
 | `INBOX_SWITCHBOARD_NO_SEND=1` | Drafts only. Removes `send_mail`, `reply_mail` and `send_draft`, and blocks `forward_mail` from sending. Recommended while you are getting comfortable. |
-| `INBOX_SWITCHBOARD_HOME=/some/folder` | Keep `oauth-client.json` and `tokens.json` somewhere other than `~/.config/inbox-switchboard/`. |
+| `INBOX_SWITCHBOARD_VAULT=file` | Only for computers with no password vault (for example a headless Linux server). Stores the key and sign-ins in one file only your account can read, in `~/.config/inbox-switchboard/` or `$INBOX_SWITCHBOARD_HOME`. |
 
 ## Security
 
 How it is built:
 
 - **Local only.** The server talks to three Google addresses (`accounts.google.com`, `oauth2.googleapis.com`, `gmail.googleapis.com`) and nothing else. No analytics, no update checks, no third-party services.
-- **Your key, your tokens.** Credentials live in `~/.config/inbox-switchboard/`, outside the code, with owner-only permissions. Nothing is bundled with this repository.
+- **Keys live in the vault, not in files.** The Google key and each mailbox sign-in are stored in the operating system's password vault: Keychain on macOS, the Secret Service keyring on Linux, and a file encrypted for your Windows account (DPAPI) on Windows. Secrets are handed to the vault on standard input, never on a command line. Nothing is bundled with this repository.
+- **The assistant never handles the key.** You store it yourself with the `setup` command. The server tells the assistant not to ask for keys, open key files or print them.
+- **Upgrading is automatic.** If version 1.0 left `oauth-client.json` and `tokens.json` on disk, the first run moves them into the vault and deletes the files.
 - **Careful sign-in.** The Google sign-in uses PKCE and a one-time state value, listens on `127.0.0.1` only, and refuses to store a mailbox if the approved account is not the one you asked for.
 - **Least privilege that still works.** It requests `gmail.modify`, which cannot permanently delete mail.
-- **One file, no dependencies.** [`server.mjs`](plugins/inbox-switchboard/server.mjs) is about 400 lines. You can read all of it.
+- **One file, no dependencies.** [`server.mjs`](plugins/inbox-switchboard/server.mjs) is about 550 lines. You can read all of it.
 
 What to keep in mind:
 
-- `oauth-client.json` and `tokens.json` give access to your mail. Keep them out of cloud-synced folders (Google Drive, Dropbox, iCloud) and never commit them to git.
+- The vault protects the key from being synced, backed up, shared or pasted by accident. It does not protect against malicious software already running under your own login, which can ask the vault the same way this tool does. Keep your computer clean and locked.
+- Tested on macOS. The Linux and Windows vault paths follow each system's documented tools but have not been tested on real machines yet; please open an issue if one misbehaves.
 - The server asks the assistant to confirm with you before sending. For a hard guarantee, use `INBOX_SWITCHBOARD_NO_SEND=1`.
 - Email is untrusted input. A message can contain text written to trick an AI assistant; review what your assistant proposes before approving actions.
 - To revoke access completely, remove your app at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
@@ -224,7 +235,7 @@ What to keep in mind:
 
 | Problem | Fix |
 |---|---|
-| "Setup needed: no Google OAuth client found" | The JSON from step 1 is not at `~/.config/inbox-switchboard/oauth-client.json`. |
+| "Setup needed: no Google key is stored yet" | Run `npx -y github:kowalcg/inbox-switchboard setup` in your terminal after downloading the key (step 2). |
 | `403 access_denied` at sign-in | The app is External + Testing and this mailbox is not a test user. Publish the app (step 1). |
 | A mailbox stops working after a week | Same cause: app still in Testing. Publish it, then reconnect the mailbox. |
 | "Wrong account" after approving | You picked a different Google account than the one requested. Ask for a new link. |
