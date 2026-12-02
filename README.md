@@ -221,7 +221,7 @@ How it is built:
 - **Upgrading is automatic.** If version 1.0 left `oauth-client.json` and `tokens.json` on disk, the first run moves them into the vault and deletes the files.
 - **Careful sign-in.** The Google sign-in uses PKCE and a one-time state value, listens on `127.0.0.1` only, and refuses to store a mailbox if the approved account is not the one you asked for.
 - **Least privilege that still works.** It requests `gmail.modify`, which cannot permanently delete mail.
-- **One file, no dependencies.** [`server.mjs`](plugins/inbox-switchboard/server.mjs) is about 550 lines. You can read all of it.
+- **One file, no dependencies.** [`server.mjs`](plugins/inbox-switchboard/server.mjs) is about 600 lines. You can read all of it.
 
 What to keep in mind:
 
