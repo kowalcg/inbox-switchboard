@@ -202,6 +202,12 @@ The assistant is told to confirm recipients and wording with you before any of t
 
 **What it cannot do:** permanently delete mail, change Gmail settings or filters, read contacts or calendar, or touch any mailbox you have not connected.
 
+## Try it and check its score on Glama
+
+[![Inbox Switchboard MCP server](https://glama.ai/mcp/servers/kowalcg/inbox-switchboard/badges/score.svg)](https://glama.ai/mcp/servers/kowalcg/inbox-switchboard)
+
+Inbox Switchboard is listed on [Glama](https://glama.ai/mcp/servers/kowalcg/inbox-switchboard). There you can browse the server's tools, check its quality score, and test it online with the [MCP Inspector](https://glama.ai/mcp/inspector).
+
 ## Options
 
 Set these as environment variables in the MCP config (`"env": { ... }`):
