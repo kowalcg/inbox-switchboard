@@ -3,7 +3,8 @@
 <p align="center"><b>Connect every Gmail inbox to your AI, not just one.</b></p>
 
 <p align="center">
-  <a href="https://www.gregkowalczyk.com/tools/inbox-switchboard/"><b>Setup guide with pictures</b></a> ·
+  <a href="https://www.gregkowalczyk.com/tools/inbox-switchboard/#video"><b>Explainer video</b></a> ·
+  <a href="https://www.gregkowalczyk.com/tools/inbox-switchboard/">Setup guide with pictures</a> ·
   <a href="https://www.gregkowalczyk.com/tools/inbox-switchboard/#step-1">Step-by-step walkthrough</a> ·
   <a href="#setup-about-15-minutes-once">Quick start</a>
 </p>
@@ -16,9 +17,11 @@
 </p>
 
 <p align="center">
-  <a href="https://www.gregkowalczyk.com/tools/inbox-switchboard/#step-1">
-    <img src="docs/setup-walkthrough.gif" alt="The eight setup steps, from creating a Google key to asking your assistant about all your inboxes" width="820">
+  <a href="https://www.gregkowalczyk.com/tools/inbox-switchboard/#video">
+    <img src="docs/explainer-poster.jpg" alt="Watch the two-minute explainer video" width="820">
   </a>
+  <br>
+  <a href="https://www.gregkowalczyk.com/tools/inbox-switchboard/#video"><b>▶ Watch the two-minute explainer</b></a>
 </p>
 
 Most AI assistants let you connect a single inbox. If you run a business you probably have several: your own, support@, billing@, a personal Gmail. Inbox Switchboard is a small MCP server that puts any number of them behind one connection. Claude (or any MCP client) can search, read, label, draft and send from each, and always knows which mailbox it is working in.
