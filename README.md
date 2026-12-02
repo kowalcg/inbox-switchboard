@@ -1,6 +1,25 @@
-# Inbox Switchboard
+<h1 align="center">Inbox Switchboard</h1>
 
-**Connect every Gmail inbox to your AI, not just one.**
+<p align="center"><b>Connect every Gmail inbox to your AI, not just one.</b></p>
+
+<p align="center">
+  <a href="https://www.gregkowalczyk.com/tools/inbox-switchboard/"><b>Setup guide with pictures</b></a> ·
+  <a href="https://www.gregkowalczyk.com/tools/inbox-switchboard/#step-1">Step-by-step walkthrough</a> ·
+  <a href="#setup-about-15-minutes-once">Quick start</a>
+</p>
+
+<p align="center">
+  <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-f06000">
+  <img alt="Node 18+" src="https://img.shields.io/badge/node-18%2B-12171d">
+  <img alt="Zero dependencies" src="https://img.shields.io/badge/dependencies-0-12171d">
+  <img alt="MCP server" src="https://img.shields.io/badge/MCP-server-12171d">
+</p>
+
+<p align="center">
+  <a href="https://www.gregkowalczyk.com/tools/inbox-switchboard/#step-1">
+    <img src="docs/setup-walkthrough.gif" alt="The eight setup steps, from creating a Google key to asking your assistant about all your inboxes" width="820">
+  </a>
+</p>
 
 Most AI assistants let you connect a single inbox. If you run a business you probably have several: your own, support@, billing@, a personal Gmail. Inbox Switchboard is a small MCP server that puts any number of them behind one connection. Claude (or any MCP client) can search, read, label, draft and send from each, and always knows which mailbox it is working in.
 
@@ -11,9 +30,9 @@ Most AI assistants let you connect a single inbox. If you run a business you pro
 - Cannot permanently delete mail (it uses Google's `gmail.modify` permission, which does not allow it)
 - Optional drafts-only mode, so nothing is ever sent without you pressing Send in Gmail
 
-**Step-by-step guide with pictures:** [gregkowalczyk.com/tools/inbox-switchboard/](https://www.gregkowalczyk.com/tools/inbox-switchboard/)
-
 ## How it works
+
+<p align="center"><img src="docs/how-it-works.png" alt="Your inboxes connect to Inbox Switchboard on your computer, which connects to your AI assistant" width="820"></p>
 
 You create your own free Google "app" (an OAuth client) once. Each mailbox then signs in to that app through the normal Google consent screen. The sign-in tokens are saved on your computer in `~/.config/inbox-switchboard/`, readable only by you.
 
@@ -75,18 +94,20 @@ Move-Item "$HOME\Downloads\client_secret_*.json" "$HOME\.config\inbox-switchboar
 /plugin install inbox-switchboard@inbox-switchboard
 ```
 
-**Claude Desktop, Cursor, or any other MCP client:** download [`server.mjs`](plugins/inbox-switchboard/server.mjs) and add this to the client's MCP config (Claude Desktop: Settings → Developer → Edit Config):
+**Claude Desktop, Cursor, or any other MCP client:** add this to the client's MCP config (Claude Desktop: Settings → Developer → Edit Config) and restart it. It needs [Node.js](https://nodejs.org/) 18 or newer.
 
 ```json
 {
   "mcpServers": {
     "inbox-switchboard": {
-      "command": "node",
-      "args": ["/full/path/to/server.mjs"]
+      "command": "npx",
+      "args": ["-y", "github:kowalcg/inbox-switchboard"]
     }
   }
 }
 ```
+
+Prefer a fixed copy you control? Download [`server.mjs`](plugins/inbox-switchboard/server.mjs) and use `"command": "node", "args": ["/full/path/to/server.mjs"]` instead.
 
 ### 4. Connect your mailboxes
 
@@ -121,7 +142,17 @@ Set these as environment variables in the MCP config (`"env": { ... }`):
 | `INBOX_SWITCHBOARD_NO_SEND=1` | Drafts only. Removes `send_mail`, `reply_mail` and `send_draft`, and blocks `forward_mail` from sending. Recommended while you are getting comfortable. |
 | `INBOX_SWITCHBOARD_HOME=/some/folder` | Keep `oauth-client.json` and `tokens.json` somewhere other than `~/.config/inbox-switchboard/`. |
 
-## Security notes
+## Security
+
+How it is built:
+
+- **Local only.** The server talks to three Google addresses (`accounts.google.com`, `oauth2.googleapis.com`, `gmail.googleapis.com`) and nothing else. No analytics, no update checks, no third-party services.
+- **Your key, your tokens.** Credentials live in `~/.config/inbox-switchboard/`, outside the code, with owner-only permissions. Nothing is bundled with this repository.
+- **Careful sign-in.** The Google sign-in uses PKCE and a one-time state value, listens on `127.0.0.1` only, and refuses to store a mailbox if the approved account is not the one you asked for.
+- **Least privilege that still works.** It requests `gmail.modify`, which cannot permanently delete mail.
+- **One file, no dependencies.** [`server.mjs`](plugins/inbox-switchboard/server.mjs) is about 400 lines. You can read all of it.
+
+What to keep in mind:
 
 - `oauth-client.json` and `tokens.json` give access to your mail. Keep them out of cloud-synced folders (Google Drive, Dropbox, iCloud) and never commit them to git.
 - The server asks the assistant to confirm with you before sending. For a hard guarantee, use `INBOX_SWITCHBOARD_NO_SEND=1`.

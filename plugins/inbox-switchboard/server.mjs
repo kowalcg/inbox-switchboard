@@ -7,7 +7,8 @@
 // never next to this code.
 import http from 'node:http';
 import os from 'node:os';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { readFile, writeFile, mkdir, chmod } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const HOME = process.env.INBOX_SWITCHBOARD_HOME || join(os.homedir(), '.config', 'inbox-switchboard');
@@ -50,6 +51,7 @@ function updateTokens(change) {
     change(all);
     await mkdir(HOME, { recursive: true, mode: 0o700 });
     await writeFile(TOKENS_FILE, JSON.stringify(all, null, 2), { mode: 0o600 });
+    await chmod(TOKENS_FILE, 0o600).catch(() => {}); // mode above only applies when the file is new
   };
   writeQueue = writeQueue.then(run, run);
   return writeQueue;
@@ -98,12 +100,16 @@ const postJson = body => ({ method: 'POST', headers: { 'Content-Type': 'applicat
 
 // ---------- connecting a mailbox ----------
 
-const pending = new Map(); // state -> { account, redirectUri, expires }
+const pending = new Map(); // state -> { account, redirectUri, verifier, expires }
 let callbackServer = null;
 
 async function callbackBase() {
   if (!callbackServer) {
     callbackServer = http.createServer((req, res) => {
+      // Plain text only: nothing a browser could run, whatever ends up in the message.
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'no-store');
       onCallback(req, res).catch(e => { res.statusCode = 500; res.end(`Something went wrong: ${e.message}`); });
     });
     await new Promise((ok, fail) => { callbackServer.once('error', fail); callbackServer.listen(0, '127.0.0.1', ok); });
@@ -122,7 +128,7 @@ async function onCallback(req, res) {
   if (u.searchParams.get('error')) { res.end(`Google did not grant access: ${u.searchParams.get('error')}`); return; }
 
   const c = await oauthClient();
-  const body = new URLSearchParams({ code: u.searchParams.get('code'), client_id: c.client_id, redirect_uri: wait.redirectUri, grant_type: 'authorization_code' });
+  const body = new URLSearchParams({ code: u.searchParams.get('code'), client_id: c.client_id, redirect_uri: wait.redirectUri, grant_type: 'authorization_code', code_verifier: wait.verifier });
   if (c.client_secret) body.set('client_secret', c.client_secret);
   const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body });
   const data = await r.json().catch(() => ({}));
@@ -148,12 +154,16 @@ async function authorizeMailbox(account) {
   if (!/^[^\s@]+@[^\s@]+$/.test(account)) throw new Error('Give the full email address of the mailbox to connect.');
   const c = await oauthClient();
   const redirectUri = await callbackBase();
-  const state = crypto.randomUUID();
+  const state = randomUUID();
+  // PKCE: only this process can redeem the code Google sends back.
+  const verifier = randomBytes(32).toString('base64url');
+  const challenge = createHash('sha256').update(verifier).digest('base64url');
   for (const [k, v] of pending) if (v.expires < Date.now()) pending.delete(k);
-  pending.set(state, { account, redirectUri, expires: Date.now() + 15 * 60e3 });
+  pending.set(state, { account, redirectUri, verifier, expires: Date.now() + 15 * 60e3 });
   const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
     client_id: c.client_id, redirect_uri: redirectUri, response_type: 'code', access_type: 'offline',
     prompt: 'consent', scope: SCOPE, state, login_hint: account,
+    code_challenge: challenge, code_challenge_method: 'S256',
   });
   return `Open this link in a browser on this computer and approve access for ${account} (valid for 15 minutes):\n${url}\n\nAfter approving, call list_mailboxes to confirm it is connected.`;
 }
@@ -294,7 +304,7 @@ async function call(name, a) {
       const head = original.subarray(0, 65536).toString('latin1').split(/\r?\n\r?\n/)[0];
       const found = head.match(/^Subject:[ \t]*(.*(?:\r?\n[ \t]+.*)*)/im);
       const oldSubject = found ? found[1].replace(/\r?\n[ \t]+/g, ' ').trim() : 'Forwarded message';
-      const boundary = `forward_${crypto.randomUUID()}`;
+      const boundary = `forward_${randomUUID()}`;
       const raw = [
         `To: ${clean(a.to)}`, `Subject: Fwd: ${oldSubject}`, 'MIME-Version: 1.0',
         `Content-Type: multipart/mixed; boundary="${boundary}"`, '',

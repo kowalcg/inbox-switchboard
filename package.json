@@ -1,0 +1,28 @@
+{
+  "name": "inbox-switchboard",
+  "version": "1.0.0",
+  "description": "Connect every Gmail inbox to your AI, not just one. A zero-dependency MCP server for multiple Gmail mailboxes.",
+  "type": "module",
+  "bin": {
+    "inbox-switchboard": "plugins/inbox-switchboard/server.mjs"
+  },
+  "files": [
+    "plugins/inbox-switchboard/server.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": ["mcp", "mcp-server", "gmail", "claude", "email", "multiple-accounts", "model-context-protocol"],
+  "author": "Greg Kowalczyk (https://www.gregkowalczyk.com/)",
+  "license": "MIT",
+  "homepage": "https://www.gregkowalczyk.com/tools/inbox-switchboard/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kowalcg/inbox-switchboard.git"
+  },
+  "bugs": {
+    "url": "https://github.com/kowalcg/inbox-switchboard/issues"
+  }
+}
