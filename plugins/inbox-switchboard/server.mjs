@@ -720,7 +720,9 @@ async function imapMove(s, folder, validity, uids, dest) {
     const r = await s.command(`UID COPY ${set} `, imbox(dest));
     replies = [Buffer.from(r.status)];
     await s.command(`UID STORE ${set} +FLAGS.SILENT (\\Deleted)`);
-    await s.command(s.caps.has('UIDPLUS') ? `UID EXPUNGE ${set}` : 'EXPUNGE');
+    // UID EXPUNGE removes only these messages. A bare EXPUNGE would also erase anything else
+    // marked deleted in the folder, so without UIDPLUS the originals stay marked, not erased.
+    if (s.caps.has('UIDPLUS')) await s.command(`UID EXPUNGE ${set}`);
   }
   const m = /COPYUID (\d+) ([\d:,]+) ([\d:,]+)/i.exec(replies.map(b => b.toString('latin1')).join('\n'));
   if (!m) return [];
@@ -1600,15 +1602,26 @@ async function callImap(name, a) {
       }
       case 'send_draft': {
         requireSend();
-        const { p, raw } = await imapFetchRaw(s, a.draftId);
+        // Only ever send (and then remove) a message that really is a draft in the Drafts folder.
+        const drafts = await imapSpecial(s, 'drafts');
+        if (imapParseId(a.draftId).folder !== drafts) throw new Error(`${a.draftId} is not in ${drafts}. send_draft only sends drafts; use forward_mail or send_mail for other messages.`);
+        const { p, raw, flags } = await imapFetchRaw(s, a.draftId);
+        if (!flags.includes('\\draft')) throw new Error('That message is not marked as a draft, so it was not sent.');
         let msg = raw;
         const h = parseHeaderBlock(splitMsg(raw).head);
         if (!header(h, 'from')) msg = Buffer.concat([Buffer.from(`From: ${key}\r\n`), msg]);
         if (!header(h, 'date')) msg = Buffer.concat([Buffer.from(`Date: ${new Date().toUTCString()}\r\n`), msg]);
         await imapSendRaw(s, key, rec, msg, recipientsOf(h));
-        await imapSelectChecked(s, p.folder, p.validity);
-        await s.command(`UID STORE ${p.uid} +FLAGS.SILENT (\\Deleted)`);
-        await s.command(s.caps.has('UIDPLUS') ? `UID EXPUNGE ${p.uid}` : 'EXPUNGE').catch(() => {});
+        // Remove the sent draft. UID EXPUNGE touches only this one message; without it
+        // (no UIDPLUS) a plain EXPUNGE could erase other mail, so move the draft to Trash instead.
+        if (s.caps.has('UIDPLUS')) {
+          await imapSelectChecked(s, p.folder, p.validity);
+          await s.command(`UID STORE ${p.uid} +FLAGS.SILENT (\\Deleted)`);
+          await s.command(`UID EXPUNGE ${p.uid}`).catch(() => {});
+        } else {
+          const trash = await imapSpecial(s, 'trash', false);
+          if (trash) await imapMove(s, p.folder, p.validity, [p.uid], trash).catch(() => {});
+        }
         return text(`Sent draft ${a.draftId}.`);
       }
       case 'mark_read': case 'star_mail': {

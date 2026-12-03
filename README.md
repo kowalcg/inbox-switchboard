@@ -313,7 +313,7 @@ How it is built:
 - **Encrypted connections only.** IMAP uses TLS on port 993; SMTP uses TLS on 465 or STARTTLS on 587, and refuses to sign in to a server that does not offer encryption.
 - **Upgrading is automatic.** If version 1.0 left `oauth-client.json` and `tokens.json` on disk, the first run moves them into the vault and deletes the files.
 - **Careful sign-in.** The Google and Microsoft sign-ins use PKCE and a one-time state value, listen on the loopback address only (`127.0.0.1`, and `::1` for Microsoft's `localhost`), and refuse to store a mailbox if the approved account is not the one you asked for. `add-imap` tests the password before saving it.
-- **Least privilege that still works.** It requests Google's `gmail.modify`, which cannot permanently delete mail, and Microsoft's `Mail.ReadWrite` + `Mail.Send`. IMAP has no permission scopes: an app password gives full mailbox access, so the server itself only ever moves mail to Trash and never expunges anything except a draft it has just sent.
+- **Least privilege that still works.** It requests Google's `gmail.modify`, which cannot permanently delete mail, and Microsoft's `Mail.ReadWrite` + `Mail.Send`. IMAP has no permission scopes: an app password gives full mailbox access, so the server itself only ever moves mail to Trash. It never runs a bare `EXPUNGE`: the only messages it removes for good are the originals of mail it has just copied to another folder (a move) and a draft it has just sent, each by its exact ID, and only after checking the draft really is a draft in the Drafts folder.
 - **One file, no dependencies.** [`server.mjs`](plugins/inbox-switchboard/server.mjs) is about 1,800 lines, IMAP and SMTP included. You can read all of it.
 
 What to keep in mind:
