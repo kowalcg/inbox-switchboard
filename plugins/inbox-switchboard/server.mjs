@@ -16,7 +16,7 @@ import os from 'node:os';
 import { promises as dns } from 'node:dns';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { readFile, writeFile, mkdir, chmod, unlink, readdir, stat } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, chmod, unlink, readdir, stat, rename, open as openFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const HOME = process.env.INBOX_SWITCHBOARD_HOME || join(os.homedir(), '.config', 'inbox-switchboard');
@@ -58,18 +58,43 @@ const b64 = v => Buffer.from(v, 'utf8').toString('base64');
 const unb64 = v => Buffer.from(v.trim(), 'base64').toString('utf8');
 const SECRETS_FILE = join(HOME, 'secrets.json');
 
-async function fileRead() { try { return JSON.parse(await readFile(SECRETS_FILE, 'utf8')); } catch { return {}; } }
+// A missing file is empty; an unreadable one is an error, never "empty": treating it as
+// empty would let the next save wipe every stored secret.
+async function fileRead() {
+  let text;
+  try { text = await readFile(SECRETS_FILE, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return {}; throw e; }
+  try { return JSON.parse(text); } catch { throw new Error(`${SECRETS_FILE} is damaged, so nothing was changed. Restore it from a backup or move it aside and reconnect.`); }
+}
 async function fileWrite(all) {
   await mkdir(HOME, { recursive: true, mode: 0o700 });
-  await writeFile(SECRETS_FILE, JSON.stringify(all), { mode: 0o600 });
-  await chmod(SECRETS_FILE, 0o600).catch(() => {}); // mode above only applies when the file is new
+  // Write a new file and rename it over the old one, so a reader never sees half a file.
+  const tmp = `${SECRETS_FILE}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
+  await writeFile(tmp, JSON.stringify(all), { mode: 0o600 });
+  await chmod(tmp, 0o600).catch(() => {});
+  await rename(tmp, SECRETS_FILE);
+}
+// Several assistants can run the server at once: changes take a lock file, so two
+// read-change-write cycles never interleave and drop each other's entries.
+async function withFileLock(fn) {
+  await mkdir(HOME, { recursive: true, mode: 0o700 });
+  const lock = `${SECRETS_FILE}.lock`;
+  for (let i = 0; ; i++) {
+    try { const h = await openFile(lock, 'wx', 0o600); await h.close(); break; } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      const age = await stat(lock).then(x => Date.now() - x.mtimeMs, () => 0);
+      if (age > 15_000) { await unlink(lock).catch(() => {}); continue; } // left behind by a crash
+      if (i > 300) throw new Error(`Timed out waiting for ${lock}. If no other assistant is running, delete that file.`);
+      await new Promise(ok => setTimeout(ok, 50));
+    }
+  }
+  try { return await fn(); } finally { await unlink(lock).catch(() => {}); }
 }
 // A file of values, each passed through `seal` on the way in and `open` on the way out.
 const fileVault = (label, secure, seal = async v => v, open = async v => v) => ({
   label, secure,
   async get(name) { const v = (await fileRead())[name]; return v === undefined ? null : open(v); },
-  async set(name, value) { const all = await fileRead(); all[name] = await seal(value); await fileWrite(all); },
-  async del(name) { const all = await fileRead(); delete all[name]; await fileWrite(all); },
+  async set(name, value) { const sealed = await seal(value); await withFileLock(async () => { const all = await fileRead(); all[name] = sealed; await fileWrite(all); }); },
+  async del(name) { await withFileLock(async () => { const all = await fileRead(); delete all[name]; await fileWrite(all); }); },
 });
 
 // `security -i` reads lines of at most about 4 KB, so long values (Microsoft sign-ins)
@@ -229,20 +254,28 @@ async function msAppLabel(vault) {
 }
 
 let tokenCache = null, tokenCacheAt = 0;
+// Index names whose entry could not be read this time (a vault hiccup). They stay in the
+// index so a later save never silently forgets a mailbox; remove_mailbox still removes them.
+let unreadable = [];
 async function loadTokens(fresh = false) {
   if (!fresh && tokenCache && Date.now() - tokenCacheAt < 30_000) return tokenCache;
   await migrate();
   const vault = await getVault();
   const all = {};
+  unreadable = [];
   for (const name of JSON.parse(await vault.get('index') || '[]')) {
-    const raw = await vault.get(`mailbox:${name}`);
-    if (raw) all[name] = JSON.parse(raw);
+    let raw = null;
+    try { raw = await vault.get(`mailbox:${name}`); } catch { raw = null; }
+    let rec = null;
+    try { rec = raw && JSON.parse(raw); } catch { rec = null; }
+    if (rec) all[name] = rec; else unreadable.push(name);
   }
   tokenCache = all; tokenCacheAt = Date.now();
   return all;
 }
 
 let writeQueue = Promise.resolve();
+const removedNow = new Set(); // names remove_mailbox asked to drop, even if unreadable
 // Read-change-write under a queue so two refreshes never overwrite each other.
 function updateTokens(change) {
   const run = async () => {
@@ -256,7 +289,9 @@ function updateTokens(change) {
       all[k] = JSON.parse(next);
     }
     for (const k of Object.keys(before)) if (!(k in all)) await vault.del(`mailbox:${k}`);
-    await vault.set('index', JSON.stringify(Object.keys(all)));
+    const keep = unreadable.filter(k => !(k in all) && !removedNow.has(k));
+    removedNow.clear();
+    await vault.set('index', JSON.stringify([...Object.keys(all), ...keep]));
     tokenCache = all; tokenCacheAt = Date.now();
   };
   writeQueue = writeQueue.then(run, run);
@@ -341,8 +376,14 @@ async function graph(account, path, options = {}) {
   const { key, rec } = await mailbox(account);
   const token = await msToken(key, rec);
   const url = path.startsWith('https://') ? path : GRAPH + path;
-  // A page link comes back from the model; never send the sign-in anywhere but Graph.
-  if (!url.startsWith(GRAPH)) throw new Error('That page token is not a Microsoft Graph link. Run the search again.');
+  // A page link comes back from the model; never send the sign-in anywhere but this
+  // mailbox's own Graph paths. Check the URL as fetch will resolve it, and refuse any
+  // dot segment, plain or encoded, that could climb out of /me/.
+  let u; try { u = new URL(url); } catch { u = null; }
+  if (!u || u.origin !== 'https://graph.microsoft.com' || !u.pathname.startsWith('/v1.0/me/') ||
+      /(^|[\\/])\.\.?([\\/?#]|$)|%2e/i.test(url.split('?')[0].slice(GRAPH.length - 1)) || u.username || u.password) {
+    throw new Error('That page token is not a link to this mailbox. Run the search again.');
+  }
   const { raw, ...rest } = options;
   const r = await fetch(url, { ...rest, headers: { Authorization: `Bearer ${token}`, ...rest.headers } });
   if (!r.ok) {
@@ -403,6 +444,7 @@ async function msMove(account, ids, destination) {
 async function msSearch(a) {
   let url = a.pageToken;
   const p = parseQuery(a.query || '');
+  refuseIgnored(p, 'Outlook');
   const searching = p.words.length || p.from.length || p.to.length || p.cc.length || p.subject.length || p.attachment;
   if (!url) {
     const base = p.folder ? `mailFolders/${encodeURIComponent(await msFolderId(a.account, p.folder))}/messages` : 'messages';
@@ -433,7 +475,6 @@ async function msSearch(a) {
       && (!p.since || new Date(m.date) >= p.since) && (!p.before || new Date(m.date) < p.before));
     if (messages.length < before) notes.push('Some results on this page were filtered out by date, read or star state; later pages may hold more.');
   }
-  if (p.ignored.length) notes.push(`Not supported for Outlook and ignored: ${p.ignored.join(' ')}`);
   return { messages, nextPageToken: x['@odata.nextLink'] || null, ...(notes.length ? { note: notes.join(' ') } : {}) };
 }
 
@@ -652,7 +693,7 @@ async function imapSpecial(s, kind, required = true) {
   const folders = await imapFolders(s);
   const [attr, names] = SPECIAL[kind];
   const strip = n => n.toLowerCase().replace(/^inbox[./]/, '');
-  const f = folders.find(x => x.attrs.includes(attr)) || folders.find(x => names.includes(strip(x.name)));
+  const f = folders.find(x => x.attrs.includes(attr)) || names.map(n => folders.find(x => strip(x.name) === n)).find(Boolean);
   if (!f && required) throw new Error(`This mailbox has no ${kind} folder that Inbox Switchboard can find. Use list_labels to see the folders.`);
   return f?.name;
 }
@@ -681,7 +722,9 @@ function imapGroup(ids) {
   for (const id of ids) {
     const p = imapParseId(id);
     if (!groups.has(p.folder)) groups.set(p.folder, { validity: p.validity, uids: [] });
-    groups.get(p.folder).uids.push(p.uid);
+    const g = groups.get(p.folder);
+    if (g.validity !== p.validity) throw new Error('Some of these message IDs are out of date (the folder was rebuilt on the server). Run search_mail again.');
+    g.uids.push(p.uid);
   }
   return groups;
 }
@@ -759,8 +802,26 @@ function envAddrs(list) {
   }).join(', ');
 }
 
+const RECENT_SCAN = 50;
+// Does a FETCH result match the parsed query? Only what the envelope shows can be checked:
+// plain words are matched against the subject and sender, so body-only matches still rely
+// on the server's search.
+function imapLocalMatch(p, m) {
+  const env = m.ENVELOPE || [];
+  const has = (hay, v) => hay.toLowerCase().includes(String(v).toLowerCase());
+  const subject = decodeWords(str(env[1])), from = envAddrs(env[2]), to = envAddrs(env[5]), cc = envAddrs(env[6]);
+  const flags = (m.FLAGS || []).map(f => String(f).toLowerCase());
+  const when = new Date(str(m.INTERNALDATE));
+  return p.from.every(v => has(from, v)) && p.to.every(v => has(to, v)) && p.cc.every(v => has(cc, v)) &&
+    p.subject.every(v => has(subject, v)) && p.words.every(v => has(`${subject} ${from}`, v)) &&
+    (p.unread === null || p.unread === !flags.includes('\\seen')) &&
+    (p.starred === null || p.starred === flags.includes('\\flagged')) &&
+    (!p.since || when >= p.since) && (!p.before || when < p.before) && !p.attachment;
+}
+
 async function imapSearch(s, a) {
   const p = parseQuery(a.query || '');
+  refuseIgnored(p, 'IMAP');
   {
     const folder = await imapResolve(s, p.folder || 'INBOX');
     const validity = await s.select(folder);
@@ -775,7 +836,19 @@ async function imapSearch(s, a) {
     if (p.attachment) crit.push(' HEADER Content-Type ', istr('multipart/mixed'));
     if (!crit.length) crit.push(' ALL');
     const utf8 = crit.some(Buffer.isBuffer) ? ' CHARSET UTF-8' : '';
-    const uids = searchUids((await s.command(`UID SEARCH${utf8}`, ...crit)).untagged).sort((x, y) => y - x);
+    const uids = searchUids((await s.command(`UID SEARCH${utf8}`, ...crit)).untagged);
+    // Some servers (iCloud) index new mail for text search minutes after it arrives, so
+    // also check the newest messages directly and add any that match.
+    const textual = p.from.length || p.to.length || p.cc.length || p.subject.length || p.words.length;
+    if (textual) {
+      const have = new Set(uids);
+      const recent = searchUids((await s.command('UID SEARCH ALL')).untagged).sort((x, y) => y - x).slice(0, RECENT_SCAN).filter(u => !have.has(u));
+      if (recent.length) {
+        const maps = fetchMaps((await s.command(`UID FETCH ${recent.join(',')} (UID FLAGS INTERNALDATE ENVELOPE)`)).untagged);
+        for (const m of maps) if (imapLocalMatch(p, m)) uids.push(Number(m.UID));
+      }
+    }
+    uids.sort((x, y) => y - x);
     const start = Number(a.pageToken) || 0;
     const page = uids.slice(start, start + (a.maxResults || 25));
     let messages = [];
@@ -795,7 +868,6 @@ async function imapSearch(s, a) {
     const next = start + page.length < uids.length ? String(start + page.length) : null;
     const notes = [];
     if (!p.folder) notes.push('IMAP searches one folder at a time; this searched INBOX. Add in:<folder> (for example in:sent or in:archive) to search another.');
-    if (p.ignored.length) notes.push(`Not supported for IMAP and ignored: ${p.ignored.join(' ')}`);
     return { messages, nextPageToken: next, resultSizeEstimate: uids.length, note: notes.join(' ') || undefined };
   }
 }
@@ -804,7 +876,8 @@ async function imapFetchRaw(s, id, headerOnly = false) {
   const p = imapParseId(id);
   await imapSelectChecked(s, p.folder, p.validity);
   const item = headerOnly ? 'BODY.PEEK[HEADER]' : 'BODY.PEEK[]';
-  const m = fetchMaps((await s.command(`UID FETCH ${p.uid} (UID FLAGS INTERNALDATE ${item})`)).untagged)[0];
+  // Servers may also report flag changes for other messages here; take only this one.
+  const m = fetchMaps((await s.command(`UID FETCH ${p.uid} (UID FLAGS INTERNALDATE ${item})`)).untagged).find(x => Number(str(x.UID)) === Number(p.uid) && x[headerOnly ? 'BODY[HEADER]' : 'BODY[]'] !== undefined);
   if (!m) throw new Error(`Message ${id} was not found. It may have been moved or deleted; run search_mail again.`);
   const raw = m[headerOnly ? 'BODY[HEADER]' : 'BODY[]'];
   return { p, raw: Buffer.isBuffer(raw) ? raw : Buffer.from(str(raw), 'latin1'), flags: (m.FLAGS || []).map(f => String(f).toLowerCase()), internalDate: str(m.INTERNALDATE) };
@@ -840,6 +913,7 @@ async function smtpSend({ host, port }, user, password, from, recipients, raw) {
       if (waiter && replies.length) { const w = waiter; waiter = null; w.ok(replies.shift()); }
     });
     s.on('error', e => { err ||= e; if (waiter) { const w = waiter; waiter = null; w.no(e); } });
+    s.on('close', () => { err ||= new Error('The outgoing mail server closed the connection.'); if (waiter) { const w = waiter; waiter = null; w.no(err); } });
     s.setTimeout(60_000, () => s.destroy(new Error('The outgoing mail server stopped answering (timeout).')));
   };
   const reply = () => (replies.length ? Promise.resolve(replies.shift()) : err ? Promise.reject(err) : new Promise((ok, no) => { waiter = { ok, no }; }));
@@ -856,7 +930,9 @@ async function smtpSend({ host, port }, user, password, from, recipients, raw) {
     if (!(sock instanceof tls.TLSSocket)) {
       if (!/STARTTLS/i.test(ehlo.text)) throw new Error(`${host} does not offer encryption (STARTTLS); refusing to send the password in the clear.`);
       await step('STARTTLS', [220], 'STARTTLS');
-      sock.removeAllListeners('data'); sock.removeAllListeners('error');
+      // Anything sent before encryption starts must not be read as an encrypted reply.
+      if (replies.length || buf || lines.length) throw new Error(`${host} sent unexpected data before encryption started; not sending.`);
+      sock.removeAllListeners('data'); sock.removeAllListeners('error'); sock.removeAllListeners('close');
       const secure = tls.connect({ socket: sock, servername: host });
       await new Promise((ok, no) => { secure.once('secureConnect', ok); secure.once('error', no); });
       sock = secure; attach(sock);
@@ -1019,13 +1095,14 @@ function parseMime(buf) {
   walk(out.headers, body, '');
   return out;
 }
+const codePoint = n => (Number.isInteger(n) && n > 0 && n <= 0x10FFFF && !(n >= 0xD800 && n <= 0xDFFF) ? String.fromCodePoint(n) : '\uFFFD');
 function htmlToText(h) {
   return String(h)
     .replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, '')
     .replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|tr|li|h[1-6]|table|blockquote)>/gi, '\n')
     .replace(/<[^>]+>/g, '')
     .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&#(\d+);/g, (_, n) => codePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => codePoint(parseInt(n, 16)))
     .replace(/&amp;/g, '&').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 function stripHeader(raw, name) {
@@ -1055,6 +1132,15 @@ function parseAddresses(list) {
 }
 
 // Gmail search syntax, understood for every provider.
+// Dropping a term the provider cannot run would make the search match more mail than was
+// asked for (dangerous right before trash_mail or archive_mail), so stop and say why.
+function refuseIgnored(p, provider) {
+  if (!p.ignored.length) return;
+  throw new Error(`This search uses ${p.ignored.join(' ')}, which ${provider} mailboxes cannot run, so nothing was searched. ` +
+    'Supported: plain words, from:, to:, cc:, subject:, in:<folder>, is:unread/read/starred, has:attachment, newer_than:, older_than:, after:, before:. ' +
+    'Leave out exclusions (-term) and OR, or check the results yourself.');
+}
+
 function parseQuery(q) {
   const p = { words: [], from: [], to: [], cc: [], subject: [], folder: null, unread: null, starred: null, attachment: false, since: null, before: null, ignored: [] };
   const day = v => { const m = /^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/.exec(v); return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null; };
@@ -1372,6 +1458,14 @@ async function call(name, a) {
   if (name === 'list_mailboxes') return listMailboxes();
   if (name === 'authorize_mailbox') return text(await authorizeMailbox(a.account, a.provider));
   if (name === 'remove_mailbox') {
+    await loadTokens(true);
+    const broken = unreadable.find(k => k.toLowerCase() === String(a.account || '').trim().toLowerCase());
+    if (broken) {
+      removedNow.add(broken);
+      await updateTokens(() => {});
+      await (await getVault()).del(`mailbox:${broken}`).catch(() => {});
+      return text(`Removed ${broken}, whose stored sign-in could not be read.`);
+    }
     const { key, kind } = await mailbox(a.account);
     await updateTokens(t => { delete t[key]; });
     msAccess.delete(key);
@@ -1733,6 +1827,17 @@ function askHidden(prompt) {
   if (process.env.INBOX_SWITCHBOARD_PASSWORD) return Promise.resolve(process.env.INBOX_SWITCHBOARD_PASSWORD);
   return new Promise((ok, fail) => {
     const input = process.stdin;
+    // Run by an assistant or an editor's task runner there is no keyboard to read, so on a
+    // Mac ask in a system password window instead (the typed text is never shown or logged).
+    if (!input.isTTY && process.platform === 'darwin' && !process.env.INBOX_SWITCHBOARD_NO_DIALOG) {
+      const msg = String(prompt).replace(/[:\s]+$/, '').replace(/["\\]/g, '');
+      const child = spawn('/usr/bin/osascript', ['-e', `display dialog "${msg}" default answer "" with hidden answer with title "Inbox Switchboard" buttons {"Cancel", "Save"} default button "Save"`, '-e', 'text returned of result'], { stdio: ['ignore', 'pipe', 'ignore'] });
+      let out = '';
+      child.stdout.on('data', d => { out += d; });
+      child.on('close', code => (code === 0 ? ok(out.replace(/\r?\n$/, '')) : fail(new Error('Cancelled.'))));
+      process.stdout.write(`${msg}: a password window has opened on this Mac.\n`);
+      return;
+    }
     process.stdout.write(prompt);
     if (!input.isTTY) {
       let data = '';

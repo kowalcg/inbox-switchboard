@@ -150,14 +150,14 @@ For Gmail and Outlook it gives you a sign-in link. Open it, pick that account, a
 
 > List my mailboxes, then show me unread mail from this week in each one.
 
-Inbox Switchboard works out who hosts an address from its domain and, for your own domain, from its mail (MX) records. If it cannot tell, the assistant asks you whether the mailbox is Google, Microsoft or IMAP.
+Inbox Switchboard works out who hosts an address from its domain and, for your own domain, from its mail (MX) records. If it cannot tell (for example when a filtering service such as Mimecast or Proofpoint receives your mail first), the assistant asks you whether the mailbox is Google, Microsoft or IMAP.
 
 ### Outlook, Hotmail and Microsoft 365
 
 Nothing to set up. Ask your assistant to "Connect my mailbox you@outlook.com" and approve on Microsoft's screen.
 
 - The sign-in uses the Inbox Switchboard app registered with Microsoft. Its ID is built in and is not a secret: it only names the app on Microsoft's sign-in page. There is no client secret, each sign-in is protected with PKCE, and your mail and sign-ins still go only between your computer and Microsoft.
-- Inbox Switchboard asks for `Mail.ReadWrite`, `Mail.Send`, `User.Read` and `offline_access`, which do not include permanent deletion.
+- Inbox Switchboard asks for `Mail.ReadWrite`, `Mail.Send`, `User.Read` and `offline_access`. `Mail.ReadWrite` would allow deleting mail, but Inbox Switchboard never calls Microsoft's delete endpoints: trash moves mail to Deleted Items.
 - Microsoft marks the app **unverified** on that screen until its publisher verification is complete. Personal Outlook.com and Hotmail accounts can approve it. A company Microsoft 365 may block unverified apps until your IT admin approves it, or you can use your own app (below).
 - If your Microsoft account signs in with a non-Microsoft address (such as Gmail), its Outlook mailbox has a separate address, shown at the top left of [outlook.live.com](https://outlook.live.com/). Connect it under that address. Mail you send goes out from the account's main address.
 
@@ -244,7 +244,7 @@ Every tool except `list_mailboxes` and `authorize_mailbox` takes an `account` (t
 
 | Tool | What it does | Example request |
 |---|---|---|
-| `search_mail` | Searches one mailbox. The same search language works everywhere (`from:`, `to:`, `subject:`, `is:unread`, `is:starred`, `has:attachment`, `newer_than:7d`, `after:2026/11/01`, `in:sent`). Gmail and Outlook search all folders; IMAP searches the inbox unless given `in:`. Up to 100 results a page. | "Anything from Amy in the last week?" |
+| `search_mail` | Searches one mailbox. The same search language works everywhere (`from:`, `to:`, `subject:`, `is:unread`, `is:starred`, `has:attachment`, `newer_than:7d`, `after:2026/11/01`, `in:sent`). Gmail and Outlook search all folders; IMAP searches the inbox unless given `in:`. Gmail-only terms (`-word`, `OR`, `category:`, `larger:`) are refused on Outlook and IMAP rather than ignored, so a search never quietly matches more mail. Up to 100 results a page. | "Anything from Amy in the last week?" |
 | `get_message` | Opens one email: sender, subject, body and the list of attachments. | "Open the latest one" |
 | `get_thread` | Reads a whole conversation, every message in order. | "Summarise this thread" |
 | `get_attachment` | Fetches one attachment from an email. | "What does the attached quote say?" |
@@ -311,7 +311,7 @@ How it is built:
 - **The assistant never handles a key or password.** You store them yourself with `setup` and `add-imap`, which reads the app password without showing it on screen. The server tells the assistant not to ask for keys or passwords, open key files or print them.
 - **Encrypted connections only.** IMAP uses TLS on port 993; SMTP uses TLS on 465 or STARTTLS on 587, and refuses to sign in to a server that does not offer encryption.
 - **Upgrading is automatic.** If version 1.0 left `oauth-client.json` and `tokens.json` on disk, the first run moves them into the vault and deletes the files.
-- **Careful sign-in.** The Google and Microsoft sign-ins use PKCE and a one-time state value, listen on the loopback address only (`127.0.0.1`, and `::1` for Microsoft's `localhost`), and refuse to store a mailbox if the approved account is not the one you asked for. `add-imap` tests the password before saving it.
+- **Careful sign-in.** The Google and Microsoft sign-ins use PKCE and a one-time state value, listen on the loopback address only (`127.0.0.1`, and `::1` for Microsoft's `localhost`), and refuse to store a mailbox unless the provider confirms the approved account owns the address you asked for (for Microsoft: one of the addresses Microsoft reports for the account), or under an address already connected through another provider. `add-imap` tests the password before saving it.
 - **Least privilege that still works.** It requests Google's `gmail.modify`, which cannot permanently delete mail, and Microsoft's `Mail.ReadWrite` + `Mail.Send`. IMAP has no permission scopes: an app password gives full mailbox access, so the server itself only ever moves mail to Trash. It never runs a bare `EXPUNGE`: the only messages it removes for good are the originals of mail it has just copied to another folder (a move) and a draft it has just sent, each by its exact ID, and only after checking the draft really is a draft in the Drafts folder.
 - **One file, no dependencies.** [`server.mjs`](plugins/inbox-switchboard/server.mjs) is about 1,800 lines, IMAP and SMTP included. You can read all of it.
 
