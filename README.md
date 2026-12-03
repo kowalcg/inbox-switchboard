@@ -1,6 +1,6 @@
 <h1 align="center">Inbox Switchboard</h1>
 
-<p align="center"><b>Connect every Gmail inbox to your AI, not just one.</b></p>
+<p align="center"><b>Connect every inbox to your AI, not just one. Gmail, Outlook, Yahoo, iCloud and more, side by side.</b></p>
 
 <p align="center">
   <a href="https://www.gregkowalczyk.com/tools/inbox-switchboard/#video"><b>Explainer video</b></a> ·
@@ -26,22 +26,34 @@
   <a href="https://www.gregkowalczyk.com/tools/inbox-switchboard/#video"><b>▶ Watch the two-minute explainer</b></a>
 </p>
 
-Most AI assistants let you connect a single inbox. If you run a business you probably have several: your own, support@, billing@, a personal Gmail. Inbox Switchboard is a small MCP server that puts any number of them behind one connection. Claude (or any MCP client) can search, read, label, draft and send from each, and always knows which mailbox it is working in.
+Most AI assistants let you connect a single inbox. If you run a business you probably have several: your own, support@, billing@, a personal Gmail, an old Hotmail, a Yahoo address the family still uses. Inbox Switchboard is a small MCP server that puts any number of them behind one connection, whoever hosts them. Claude (or any MCP client) can search, read, file, draft and send from each, and always knows which mailbox it is working in.
 
-- One server, unlimited mailboxes (Google Workspace and personal Gmail both work)
-- 21 tools: search, read threads and attachments, labels, archive, spam, trash, drafts, replies, forwards, send ([what each one does](#the-21-tools))
-- Your mail stays between your computer and Google. There is no middleman server and nobody else's keys are involved
+- One server, unlimited mailboxes, mixed providers:
+
+  | Provider | How it connects |
+  |---|---|
+  | Gmail and Google Workspace | Google sign-in (your own Google key) |
+  | Outlook.com, Hotmail, Live, Microsoft 365 | Microsoft sign-in (your own Microsoft app) |
+  | Yahoo, AOL, iCloud, Fastmail, Zoho, GMX | IMAP + SMTP with an app password, servers filled in for you |
+  | Any other provider (your web host, cPanel mail…) | IMAP + SMTP with the server names your provider gives you |
+
+- 21 tools, the same for every provider: search, read threads and attachments, labels or folders, archive, spam, trash, drafts, replies, forwards, send ([what each one does](#the-21-tools))
+- Your mail stays between your computer and your mail provider. There is no middleman server and nobody else's keys are involved
 - Zero dependencies: one JavaScript file, needs only Node 18+
-- Cannot permanently delete mail (it uses Google's `gmail.modify` permission, which does not allow it)
-- Optional drafts-only mode, so nothing is ever sent without you pressing Send in Gmail
+- Never deletes mail permanently: "trash" moves mail to Trash or Deleted Items, where you can get it back
+- Optional drafts-only mode, so nothing is ever sent without you pressing Send yourself
 
 ## How it works
 
 <p align="center"><img src="docs/how-it-works.png" alt="Your inboxes connect to Inbox Switchboard on your computer, which connects to your AI assistant" width="820"></p>
 
-You create your own free Google "app" (an OAuth client) once. Each mailbox then signs in to that app through the normal Google consent screen. The key and every sign-in are kept in your computer's password vault (Keychain on a Mac), never in a plain file and never in the chat.
+For Gmail you create your own free Google "app" (an OAuth client) once; for Outlook, your own free Microsoft app. Each mailbox then signs in through the provider's normal consent screen. For Yahoo, iCloud and other IMAP providers you create an app password at the provider and type it into your own terminal. Keys, sign-ins and passwords are kept in your computer's password vault (Keychain on a Mac), never in a plain file and never in the chat.
+
+You only set up the providers you use. Someone with just a Yahoo and an iCloud address skips the Google and Microsoft steps entirely.
 
 ## Setup (about 15 minutes, once)
+
+Steps 1 and 2 are for Gmail. If you have no Gmail or Google Workspace mailbox, skip to [Outlook](#outlook-hotmail-and-microsoft-365) or [Yahoo, iCloud and other IMAP mail](#yahoo-icloud-aol-and-other-imap-mail), then come back for step 3.
 
 ### 1. Create your Google key
 
@@ -134,9 +146,75 @@ Ask your assistant:
 
 > Connect my mailbox you@yourcompany.com
 
-It gives you a Google sign-in link. Open it, pick that account, approve. Repeat for each mailbox. Then try:
+For Gmail and Outlook it gives you a sign-in link. Open it, pick that account, approve. For Yahoo, iCloud and other IMAP mail it tells you the one command to run in your terminal (below). Repeat for each mailbox. Then try:
 
 > List my mailboxes, then show me unread mail from this week in each one.
+
+Inbox Switchboard works out who hosts an address from its domain and, for your own domain, from its mail (MX) records. If it cannot tell, the assistant asks you whether the mailbox is Google, Microsoft or IMAP.
+
+### Outlook, Hotmail and Microsoft 365
+
+Outlook mailboxes sign in through your own free Microsoft app, the same idea as the Google key. It takes about five minutes.
+
+1. Go to the [Microsoft Entra admin center](https://entra.microsoft.com/) → **App registrations** → **New registration**. (Signing in with a personal Outlook.com account: if it asks you to create a directory or a free Azure account first, do that; it costs nothing.)
+2. Name: `Inbox Switchboard`. Supported account types:
+   - **Accounts in any organizational directory and personal Microsoft accounts** if you have Outlook.com / Hotmail addresses, or work mailboxes in more than one company.
+   - **Accounts in this organizational directory only** if every mailbox is in your own Microsoft 365. Note the **Directory (tenant) ID** on the Overview page.
+3. Redirect URI: choose the platform **Public client/native (mobile & desktop)** and enter `http://localhost`. Click **Register**.
+4. On the Overview page copy the **Application (client) ID**, then run in your terminal:
+
+```bash
+npx -y inbox-switchboard setup-microsoft <Application (client) ID>
+# single-organization app: add  --tenant <Directory (tenant) ID>
+```
+
+There is no secret to download: a desktop app like this one proves itself with PKCE at each sign-in. The app ID is not a password, but it is still stored in your vault.
+
+Then ask your assistant to "Connect my mailbox you@outlook.com" and approve on Microsoft's screen. Inbox Switchboard asks Microsoft for `Mail.ReadWrite`, `Mail.Send`, `User.Read` and `offline_access`, which do not include permanent deletion. In a company Microsoft 365, your IT admin may need to approve the app once.
+
+### Yahoo, iCloud, AOL and other IMAP mail
+
+These connect with an **app password**: a separate password your provider generates for one app, which you can cancel at any time without changing your real password.
+
+1. Create an app password at your provider:
+
+| Provider | Where |
+|---|---|
+| Yahoo | Account info → Account security → Generate app password |
+| AOL | Account info → Account security → Generate app password |
+| iCloud | [account.apple.com](https://account.apple.com/) → Sign-In and Security → App-Specific Passwords |
+| Fastmail | Settings → Privacy & Security → Manage app passwords and access |
+| Zoho | Turn on IMAP in Mail settings, then Zoho Accounts → Security → App passwords |
+| GMX | Turn on POP3/IMAP in Settings, then create an app password |
+
+2. In your terminal, run:
+
+```bash
+npx -y inbox-switchboard add-imap you@yahoo.com
+```
+
+It fills in the server names, asks for the app password **without showing it on screen**, checks that both reading (IMAP) and sending (SMTP) work, and only then stores it in your password vault. You should see:
+
+```
+IMAP sign-in works (imap.mail.yahoo.com).
+SMTP sign-in works (smtp.mail.yahoo.com).
+Stored you@yahoo.com in macOS Keychain.
+```
+
+**Any other provider** (your web host, a cPanel mailbox, a company mail server): ask the provider for the IMAP and SMTP server names and give them like this. Ports default to 993 (IMAP) and 465 (SMTP); add `:587` for servers that use STARTTLS.
+
+```bash
+npx -y inbox-switchboard add-imap you@yourdomain.com --imap mail.yourdomain.com:993 --smtp mail.yourdomain.com:465
+```
+
+Add `--user name` if your login name is not your email address. Both connections are always encrypted; the command refuses a server that would send the password in the clear.
+
+**How IMAP mailboxes differ from Gmail**
+
+- Searches cover one folder at a time: the inbox, unless the assistant adds `in:sent`, `in:archive` or another folder name.
+- There are folders instead of labels. `apply_labels` moves mail into one folder; `archive_mail` moves it to Archive (created if missing).
+- Mail sent through Inbox Switchboard is copied into your Sent folder, as other mail apps do.
+- Microsoft ended password sign-in for Outlook.com, so Outlook addresses always use the Microsoft sign-in above, never IMAP.
 
 ## What it does
 
@@ -151,7 +229,7 @@ Inbox Switchboard gives your AI assistant 21 actions ("tools") it can use in any
 - **Reply from the right address.** A customer email to support@ is answered from support@, not from your personal account.
 - **Daily brief.** "Give me the three things that need me today across all inboxes."
 
-Every tool except `list_mailboxes` and `authorize_mailbox` takes an `account` (the mailbox address), so the assistant always states which inbox it is acting in.
+Every tool except `list_mailboxes` and `authorize_mailbox` takes an `account` (the mailbox address), so the assistant always states which inbox it is acting in. The tools are the same for every provider; where Outlook or IMAP mail works differently from Gmail, the table says so.
 
 ### The 21 tools
 
@@ -159,36 +237,36 @@ Every tool except `list_mailboxes` and `authorize_mailbox` takes an `account` (t
 
 | Tool | What it does | Example request |
 |---|---|---|
-| `list_mailboxes` | Lists every mailbox that is connected. The assistant calls this first. | "Which inboxes can you see?" |
-| `authorize_mailbox` | Connects a new mailbox, or reconnects one whose access expired. Returns a Google sign-in link for you to approve. | "Connect my mailbox billing@mycompany.com" |
-| `remove_mailbox` | Disconnects a mailbox by deleting its saved sign-in from your computer. | "Disconnect my personal Gmail" |
+| `list_mailboxes` | Lists every mailbox that is connected, and whether each is Gmail, Outlook or IMAP. The assistant calls this first. | "Which inboxes can you see?" |
+| `authorize_mailbox` | Connects a new mailbox, or reconnects one whose access expired. Returns a Google or Microsoft sign-in link, or for IMAP mail the command to run in your terminal. | "Connect my mailbox billing@mycompany.com" |
+| `remove_mailbox` | Disconnects a mailbox by deleting its saved sign-in or password from your computer. | "Disconnect my personal Gmail" |
 
 **Find and read (4)**
 
 | Tool | What it does | Example request |
 |---|---|---|
-| `search_mail` | Searches one mailbox with Gmail's own search language (`from:`, `newer_than:7d`, `has:attachment`…), including archived mail. Returns up to 100 results a page. | "Anything from Amy in the last week?" |
+| `search_mail` | Searches one mailbox. The same search language works everywhere (`from:`, `to:`, `subject:`, `is:unread`, `is:starred`, `has:attachment`, `newer_than:7d`, `after:2026/11/01`, `in:sent`). Gmail and Outlook search all folders; IMAP searches the inbox unless given `in:`. Up to 100 results a page. | "Anything from Amy in the last week?" |
 | `get_message` | Opens one email: sender, subject, body and the list of attachments. | "Open the latest one" |
 | `get_thread` | Reads a whole conversation, every message in order. | "Summarise this thread" |
 | `get_attachment` | Fetches one attachment from an email. | "What does the attached quote say?" |
 
-**Labels (3)**
+**Labels and folders (3)**
 
 | Tool | What it does | Example request |
 |---|---|---|
-| `list_labels` | Lists the labels (folders) in a mailbox. | "What labels do I have in support@?" |
-| `create_label` | Creates a new label. | "Make a label called Receipts 2026" |
-| `apply_labels` | Adds or removes labels on one or many emails. | "Label these five as Receipts 2026" |
+| `list_labels` | Lists the labels (Gmail) or folders (Outlook, IMAP) in a mailbox. | "What labels do I have in support@?" |
+| `create_label` | Creates a new label or folder. | "Make a label called Receipts 2026" |
+| `apply_labels` | Gmail: adds or removes labels on one or many emails. Outlook and IMAP: moves them into one folder. | "Label these five as Receipts 2026" |
 
 **Organise (5)**
 
 | Tool | What it does | Example request |
 |---|---|---|
 | `mark_read` | Marks emails read or unread. | "Mark the newsletters as read" |
-| `star_mail` | Stars or unstars emails. | "Star anything from the bank" |
-| `archive_mail` | Removes emails from the inbox but keeps them in All Mail. | "Archive everything older than a month" |
-| `mark_spam` | Sends emails to Spam, or rescues them from it. | "That one is spam" |
-| `trash_mail` | Moves emails to Trash. Gmail keeps them 30 days; nothing is deleted for good. | "Bin these three" |
+| `star_mail` | Stars or unstars emails (flags them in Outlook and IMAP). | "Star anything from the bank" |
+| `archive_mail` | Removes emails from the inbox but keeps them (Gmail: All Mail; Outlook and IMAP: the Archive folder). | "Archive everything older than a month" |
+| `mark_spam` | Sends emails to Spam or Junk, or rescues them from it. | "That one is spam" |
+| `trash_mail` | Moves emails to Trash (Deleted Items in Outlook). Nothing is deleted for good. | "Bin these three" |
 
 **Write (2)**
 
@@ -208,7 +286,7 @@ Every tool except `list_mailboxes` and `authorize_mailbox` takes an `account` (t
 
 The assistant is told to confirm recipients and wording with you before any of the four send tools. With drafts-only mode on (see Options), `send_mail`, `reply_mail` and `send_draft` are removed and `forward_mail` can only create drafts, which leaves 18 tools.
 
-**What it cannot do:** permanently delete mail, change Gmail settings or filters, read contacts or calendar, or touch any mailbox you have not connected.
+**What it cannot do:** permanently delete mail, change mailbox settings, rules or filters, read contacts or calendar, or touch any mailbox you have not connected.
 
 ## Try it and check its score on Glama
 
@@ -223,19 +301,20 @@ Set these as environment variables in the MCP config (`"env": { ... }`):
 | Variable | Effect |
 |---|---|
 | `INBOX_SWITCHBOARD_NO_SEND=1` | Drafts only. Removes `send_mail`, `reply_mail` and `send_draft`, and blocks `forward_mail` from sending. Recommended while you are getting comfortable. |
-| `INBOX_SWITCHBOARD_VAULT=file` | Only for computers with no password vault (for example a headless Linux server). Stores the key and sign-ins in one file only your account can read, in `~/.config/inbox-switchboard/` or `$INBOX_SWITCHBOARD_HOME`. |
+| `INBOX_SWITCHBOARD_VAULT=file` | Only for computers with no password vault (for example a headless Linux server). Stores keys, sign-ins and app passwords in one file only your account can read, in `~/.config/inbox-switchboard/` or `$INBOX_SWITCHBOARD_HOME`. |
 
 ## Security
 
 How it is built:
 
-- **Local only.** The server talks to three Google addresses (`accounts.google.com`, `oauth2.googleapis.com`, `gmail.googleapis.com`) and nothing else. No analytics, no update checks, no third-party services.
-- **Keys live in the vault, not in files.** The Google key and each mailbox sign-in are stored in the operating system's password vault: Keychain on macOS, the Secret Service keyring on Linux, and a file encrypted for your Windows account (DPAPI) on Windows. Secrets are handed to the vault on standard input, never on a command line. Nothing is bundled with this repository.
-- **The assistant never handles the key.** You store it yourself with the `setup` command. The server tells the assistant not to ask for keys, open key files or print them.
+- **Local only.** The server talks only to your mail providers: Google (`accounts.google.com`, `oauth2.googleapis.com`, `gmail.googleapis.com`), Microsoft (`login.microsoftonline.com`, `graph.microsoft.com`), and the IMAP and SMTP servers of the mailboxes you add. No analytics, no update checks, no third-party services. To guess who hosts a custom domain it asks your computer's normal DNS for the domain's MX records.
+- **Keys live in the vault, not in files.** The Google key, the Microsoft app ID, each mailbox sign-in and each app password are stored in the operating system's password vault: Keychain on macOS, the Secret Service keyring on Linux, and a file encrypted for your Windows account (DPAPI) on Windows. Secrets are handed to the vault on standard input, never on a command line. Nothing is bundled with this repository.
+- **The assistant never handles a key or password.** You store them yourself with `setup`, `setup-microsoft` and `add-imap`, which reads the app password without showing it on screen. The server tells the assistant not to ask for keys or passwords, open key files or print them.
+- **Encrypted connections only.** IMAP uses TLS on port 993; SMTP uses TLS on 465 or STARTTLS on 587, and refuses to sign in to a server that does not offer encryption.
 - **Upgrading is automatic.** If version 1.0 left `oauth-client.json` and `tokens.json` on disk, the first run moves them into the vault and deletes the files.
-- **Careful sign-in.** The Google sign-in uses PKCE and a one-time state value, listens on `127.0.0.1` only, and refuses to store a mailbox if the approved account is not the one you asked for.
-- **Least privilege that still works.** It requests `gmail.modify`, which cannot permanently delete mail.
-- **One file, no dependencies.** [`server.mjs`](plugins/inbox-switchboard/server.mjs) is about 600 lines. You can read all of it.
+- **Careful sign-in.** The Google and Microsoft sign-ins use PKCE and a one-time state value, listen on the loopback address only (`127.0.0.1`, and `::1` for Microsoft's `localhost`), and refuse to store a mailbox if the approved account is not the one you asked for. `add-imap` tests the password before saving it.
+- **Least privilege that still works.** It requests Google's `gmail.modify`, which cannot permanently delete mail, and Microsoft's `Mail.ReadWrite` + `Mail.Send`. IMAP has no permission scopes: an app password gives full mailbox access, so the server itself only ever moves mail to Trash and never expunges anything except a draft it has just sent.
+- **One file, no dependencies.** [`server.mjs`](plugins/inbox-switchboard/server.mjs) is about 1,800 lines, IMAP and SMTP included. You can read all of it.
 
 What to keep in mind:
 
@@ -243,7 +322,7 @@ What to keep in mind:
 - Tested on macOS. The Linux and Windows vault paths follow each system's documented tools but have not been tested on real machines yet; please open an issue if one misbehaves.
 - The server asks the assistant to confirm with you before sending. For a hard guarantee, use `INBOX_SWITCHBOARD_NO_SEND=1`.
 - Email is untrusted input. A message can contain text written to trick an AI assistant; review what your assistant proposes before approving actions.
-- To revoke access completely, remove your app at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
+- To revoke access completely: Google, remove the app at [myaccount.google.com/permissions](https://myaccount.google.com/permissions); Microsoft, at [account.live.com/consent/Manage](https://account.live.com/consent/Manage) (personal) or [myapps.microsoft.com](https://myapps.microsoft.com/) (work); IMAP, delete the app password at your provider.
 
 ## Troubleshooting
 
@@ -254,6 +333,13 @@ What to keep in mind:
 | A mailbox stops working after a week | Same cause: app still in Testing. Publish it, then reconnect the mailbox. |
 | "Wrong account" after approving | You picked a different Google account than the one requested. Ask for a new link. |
 | "authorization has expired or was revoked" | Ask your assistant to connect that mailbox again. |
+| "Setup needed: no Microsoft app is registered yet" | Register the app and run `npx -y inbox-switchboard setup-microsoft <client-id>` ([Outlook](#outlook-hotmail-and-microsoft-365)). |
+| Microsoft: `AADSTS50011` redirect URI mismatch | The app's redirect URI must be exactly `http://localhost` under **Public client/native (mobile & desktop)**. |
+| Microsoft: "Need admin approval" | Your company restricts apps. Ask your IT admin to grant consent to the app once. |
+| Microsoft: `AADSTS50020` / account not in tenant | The app is single-organization. Re-register it for "any organizational directory and personal Microsoft accounts", or use a mailbox from that organization. |
+| IMAP: `AUTHENTICATIONFAILED` or "Invalid credentials" | Use an app password, not your normal password, and check that IMAP is turned on at the provider. |
+| IMAP: "I do not know the mail servers for …" | Add `--imap` and `--smtp` with the server names from your provider. |
+| IMAP: search finds nothing you can see in the web mail | It searched the inbox only. Ask for `in:archive`, `in:sent` or the folder name. |
 
 ## Want it set up for you?
 
@@ -263,4 +349,4 @@ Greg Kowalczyk · [gregkowalczyk.com](https://www.gregkowalczyk.com/)
 
 ## License
 
-MIT. Not affiliated with or endorsed by Google. Gmail is a trademark of Google LLC.
+MIT. Not affiliated with or endorsed by Google, Microsoft, Yahoo, Apple or any other mail provider. Gmail is a trademark of Google LLC; Outlook is a trademark of Microsoft Corporation; iCloud is a trademark of Apple Inc.; Yahoo is a trademark of Yahoo Inc.

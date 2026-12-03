@@ -1,7 +1,7 @@
 {
   "name": "inbox-switchboard",
-  "version": "1.1.0",
-  "description": "Connect every Gmail inbox to your AI, not just one. A zero-dependency MCP server for multiple Gmail mailboxes.",
+  "version": "1.2.0",
+  "description": "Connect every inbox to your AI, not just one. A zero-dependency MCP server for multiple Gmail, Outlook and IMAP (Yahoo, iCloud, AOL…) mailboxes.",
   "type": "module",
   "bin": {
     "inbox-switchboard": "plugins/inbox-switchboard/server.mjs"
@@ -19,6 +19,12 @@
     "mcp",
     "mcp-server",
     "gmail",
+    "outlook",
+    "microsoft-365",
+    "imap",
+    "smtp",
+    "yahoo-mail",
+    "icloud-mail",
     "claude",
     "email",
     "multiple-accounts",
