@@ -1130,10 +1130,10 @@ async function onCallback(req, res) {
     const r = await fetch(`${msBase(c)}/token`, { method: 'POST', body });
     const data = await r.json().catch(() => ({}));
     if (!r.ok || !data.refresh_token) { res.end(`Could not finish connecting: ${data.error || r.status}. Ask for a new link and try again.`); return; }
-    const me = await (await fetch(`${GRAPH}?$select=mail,userPrincipalName`, { headers: { Authorization: `Bearer ${data.access_token}` } })).json().catch(() => ({}));
-    const names = [me.mail, me.userPrincipalName].filter(Boolean).map(x => String(x).toLowerCase());
+    const names = await msAddresses(data.access_token);
     if (!names.includes(wait.account.toLowerCase())) {
-      res.end(`Wrong account: you approved ${names[0] || 'an unknown account'}, but the request was for ${wait.account}. Ask for a new link and pick the right account.`);
+      res.end(`Wrong account: the request was for ${wait.account}, but Microsoft reports the account you approved as ${names.join(', ') || 'an unknown address'}. ` +
+        'Ask for a new link using one of those addresses, or pick the right account.');
       return;
     }
     approved = wait.account.toLowerCase();
@@ -1156,11 +1156,39 @@ async function onCallback(req, res) {
     }
     record = { ...data, expiry_date: Date.now() + 3500e3 };
   }
+  let clash = null;
   await updateTokens(t => {
-    const old = findAccount(t, approved); if (old) delete t[old];
+    const old = findAccount(t, approved);
+    if (old && providerOf(t[old]) !== providerOf(record)) { clash = clashText(old, t[old], providerOf(record)); return; }
+    if (old) delete t[old];
     t[approved] = record;
   });
+  if (clash) { msAccess.delete(approved); res.end(`Not connected. ${clash}`); return; }
   res.end(`Mailbox ${approved} is connected. You can close this tab.`);
+}
+
+// Every address Microsoft reports for the signed-in account. A personal Microsoft account
+// can sign in with one address (even a Gmail address) while its Outlook mailbox has another.
+async function msAddresses(token) {
+  const get = async q => (await fetch(`${GRAPH}${q}`, { headers: { Authorization: `Bearer ${token}` } }).then(r => (r.ok ? r.json() : {}), () => ({})));
+  const me = await get('');
+  const more = await get('?$select=otherMails,proxyAddresses');
+  return [...new Set([me.mail, me.userPrincipalName, ...(more.otherMails || []), ...(more.proxyAddresses || []).map(x => String(x).replace(/^smtp:/i, ''))]
+    .filter(x => x && String(x).includes('@')).map(x => String(x).toLowerCase()))];
+}
+
+// One address can be connected once. Explain instead of replacing a mailbox of another kind.
+function clashText(key, rec, wanted) {
+  const have = PROVIDER_LABEL[providerOf(rec)];
+  const tip = wanted === 'microsoft'
+    ? ' If this Microsoft account signs in with that address but its Outlook mailbox has its own address (shown at outlook.live.com), connect it under the Outlook address with provider "microsoft".'
+    : '';
+  return `${key} is already connected as a ${have} mailbox, and one address can only be connected once. Disconnect it first with remove_mailbox if you want to replace it.${tip}`;
+}
+async function clashFor(address, kind) {
+  const all = await loadTokens(true);
+  const key = findAccount(all, address);
+  return key && providerOf(all[key]) !== kind ? clashText(key, all[key], kind) : null;
 }
 
 function pkce() {
@@ -1186,6 +1214,8 @@ async function authorizeMailbox(account, provider) {
       }
     }
   }
+  const clash = await clashFor(account, kind);
+  if (clash) throw new Error(clash);
   if (kind === 'imap') {
     const help = preset ? ` ${IMAP_PRESETS[preset].help}` : ' The user will need the IMAP and SMTP server names from their provider (pass them with --imap host:port --smtp host:port).';
     return `${account} connects over IMAP with an app password. Passwords never go through the chat: ask the user to create an app password ` +
@@ -1754,10 +1784,14 @@ async function addImap(args, say) {
   }
   if (!smtpUser) { say(`Could not sign in to the outgoing server ${smtp.host}: ${lastErr?.message}\nNothing was saved.`); return 1; }
   say(`SMTP sign-in works (${smtp.host}).`);
+  let clash = null;
   await updateTokens(t => {
-    const old = findAccount(t, address); if (old) delete t[old];
+    const old = findAccount(t, address);
+    if (old && providerOf(t[old]) !== 'imap') { clash = clashText(old, t[old], 'imap'); return; }
+    if (old) delete t[old];
     t[address] = { provider: 'imap', user, smtpUser, password, imap, smtp };
   });
+  if (clash) { say(`Nothing was saved. ${clash}`); return 1; }
   const vault = await getVault();
   say(`Stored ${address} in ${vault.label}.`);
   if (!vault.secure) say('Note: this computer has no password vault available, so it is in a file only your account can read.');
