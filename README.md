@@ -37,7 +37,7 @@ Most AI assistants let you connect a single inbox. If you run a business you pro
   | Yahoo, AOL, iCloud, Fastmail, Zoho, GMX | IMAP + SMTP with an app password, servers filled in for you |
   | Any other provider (your web host, cPanel mail…) | IMAP + SMTP with the server names your provider gives you |
 
-- 21 tools, the same for every provider: search, read threads and attachments, labels or folders, archive, spam, trash, drafts, replies, forwards, send ([what each one does](#the-21-tools))
+- 28 tools, the same for every provider: search one mailbox or all of them at once, read threads, send and save attachments, labels or folders, move, archive, spam, trash and restore, drafts you can edit, replies, forwards, top senders and one-click unsubscribe ([what each one does](#the-28-tools))
 - Your mail stays between your computer and your mail provider. There is no middleman server and nobody else's keys are involved
 - Zero dependencies: one JavaScript file, needs only Node 18+
 - Never deletes mail permanently: "trash" moves mail to Trash or Deleted Items, where you can get it back
@@ -217,20 +217,22 @@ Add `--user name` if your login name is not your email address. Both connections
 
 ## What it does
 
-Inbox Switchboard gives your AI assistant 21 actions ("tools") it can use in any mailbox you have connected. You never call them yourself. You ask in plain words, and the assistant picks the right tools and the right mailbox.
+Inbox Switchboard gives your AI assistant 28 actions ("tools") it can use in any mailbox you have connected. You never call them yourself. You ask in plain words, and the assistant picks the right tools and the right mailbox.
 
 **What that lets you do**
 
 - **One search across every inbox.** "Check all my mailboxes for anything from our accountant this month."
 - **Clear a shared inbox.** "Draft replies to the five oldest unanswered emails in support@." You review the drafts and send.
-- **Chase paperwork.** "Find last week's invoices in billing@, save the PDFs' details and list who has not paid."
-- **Tidy up.** "Archive the newsletters in my personal Gmail, label the receipts, and mark the rest read."
+- **Chase paperwork.** "Find last week's invoices in billing@, save the PDFs to my Invoices folder and list who has not paid."
+- **Send the file.** "Reply to Sam with the quote PDF from my outbox folder attached."
+- **Tidy up.** "Who sends me the most mail? Unsubscribe from the newsletters I never read, archive the rest and label the receipts."
+- **Undo.** "I binned the wrong one: put it back in the inbox."
 - **Reply from the right address.** A customer email to support@ is answered from support@, not from your personal account.
 - **Daily brief.** "Give me the three things that need me today across all inboxes."
 
-Every tool except `list_mailboxes` and `authorize_mailbox` takes an `account` (the mailbox address), so the assistant always states which inbox it is acting in. The tools are the same for every provider; where Outlook or IMAP mail works differently from Gmail, the table says so.
+Every tool except `list_mailboxes`, `authorize_mailbox` and `search_all_mail` takes an `account` (the mailbox address), so the assistant always states which inbox it is acting in. The tools are the same for every provider; where Outlook or IMAP mail works differently from Gmail, the table says so.
 
-### The 21 tools
+### The 28 tools
 
 **Mailboxes (3)**
 
@@ -240,14 +242,16 @@ Every tool except `list_mailboxes` and `authorize_mailbox` takes an `account` (t
 | `authorize_mailbox` | Connects a new mailbox, or reconnects one whose access expired. Returns a Google or Microsoft sign-in link, or for IMAP mail the command to run in your terminal. | "Connect my mailbox billing@mycompany.com" |
 | `remove_mailbox` | Disconnects a mailbox by deleting its saved sign-in or password from your computer. | "Disconnect my personal Gmail" |
 
-**Find and read (4)**
+**Find and read (7)**
 
 | Tool | What it does | Example request |
 |---|---|---|
 | `search_mail` | Searches one mailbox. The same search language works everywhere (`from:`, `to:`, `subject:`, `is:unread`, `is:starred`, `has:attachment`, `newer_than:7d`, `after:2026/11/01`, `in:sent`). Gmail and Outlook search all folders; IMAP searches the inbox unless given `in:`. Gmail-only terms (`-word`, `OR`, `category:`, `larger:`) are refused on Outlook and IMAP rather than ignored, so a search never quietly matches more mail. Up to 100 results a page. | "Anything from Amy in the last week?" |
+| `search_all_mail` | Searches every connected mailbox at once with the same words and returns one list, newest first, each result marked with its mailbox. | "Anything from our accountant this month, in any inbox?" |
 | `get_message` | Opens one email: sender, subject, body and the list of attachments. | "Open the latest one" |
 | `get_thread` | Reads a whole conversation, every message in order. | "Summarise this thread" |
 | `get_attachment` | Fetches one attachment from an email. | "What does the attached quote say?" |
+| `save_attachment` | Saves an email's attachments as files on your computer, in your saved-attachments folder (see [Files](#sending-and-saving-files)), optionally in a subfolder. Never overwrites a file, and the file contents do not pass through the chat. | "Save the invoice PDF to Invoices/2026-12" |
 
 **Labels and folders (3)**
 
@@ -257,22 +261,34 @@ Every tool except `list_mailboxes` and `authorize_mailbox` takes an `account` (t
 | `create_label` | Creates a new label or folder. | "Make a label called Receipts 2026" |
 | `apply_labels` | Gmail: adds or removes labels on one or many emails. Outlook and IMAP: moves them into one folder. | "Label these five as Receipts 2026" |
 
-**Organise (5)**
+**Organise (6)**
 
 | Tool | What it does | Example request |
 |---|---|---|
 | `mark_read` | Marks emails read or unread. | "Mark the newsletters as read" |
 | `star_mail` | Stars or unstars emails (flags them in Outlook and IMAP). | "Star anything from the bank" |
 | `archive_mail` | Removes emails from the inbox but keeps them (Gmail: All Mail; Outlook and IMAP: the Archive folder). | "Archive everything older than a month" |
+| `move_mail` | Moves emails to any folder (Outlook, IMAP) or label (Gmail), including back to the inbox. Undoes trash, archive and spam. | "Put that one back in the inbox" |
 | `mark_spam` | Sends emails to Spam or Junk, or rescues them from it. | "That one is spam" |
 | `trash_mail` | Moves emails to Trash (Deleted Items in Outlook). Nothing is deleted for good. | "Bin these three" |
 
-**Write (2)**
+**Clean up (2)**
+
+| Tool | What it does | Example request |
+|---|---|---|
+| `top_senders` | Counts who sends the most mail to a mailbox (default: inbox, last 30 days), with unread counts and which ones are newsletters. | "Who fills up support@?" |
+| `unsubscribe` | Unsubscribes from a mailing list with the unsubscribe option built into its emails: one click where the sender supports it, otherwise an unsubscribe email (left as a draft unless you say send). Only for newsletters you signed up for; for spam use `mark_spam`, because unsubscribing tells a spammer your address works. | "Unsubscribe me from the Acme newsletter" |
+
+**Write (4)**
 
 | Tool | What it does | Example request |
 |---|---|---|
 | `draft_mail` | Writes a new email and leaves it in Drafts. Plain text or HTML, with CC and BCC. | "Draft a note to Sam about Friday" |
 | `reply_draft` | Writes a reply inside the existing conversation and leaves it in Drafts. Reply or reply-all. | "Draft a reply saying yes" |
+| `update_draft` | Changes a draft: recipients, subject or wording, and adds files. Keeps the conversation and the files already attached. | "Make that draft shorter and add the price list" |
+| `delete_draft` | Discards a draft by moving it to Trash. Refuses anything that is not a draft. | "Bin that draft" |
+
+`draft_mail`, `send_mail`, `reply_draft`, `reply_mail` and `update_draft` can attach files from your outbox folder (see [Files](#sending-and-saving-files)).
 
 **Send (4)**
 
@@ -283,9 +299,20 @@ Every tool except `list_mailboxes` and `authorize_mailbox` takes an `account` (t
 | `send_draft` | Sends a draft that is already in the mailbox. | "Looks good, send that draft" |
 | `forward_mail` | Forwards an email with its attachments. Makes a draft unless told to send now. | "Forward this to my bookkeeper" |
 
-The assistant is told to confirm recipients and wording with you before any of the four send tools. With drafts-only mode on (see Options), `send_mail`, `reply_mail` and `send_draft` are removed and `forward_mail` can only create drafts, which leaves 18 tools.
+The assistant is told to confirm recipients and wording with you before any of the four send tools. With drafts-only mode on (see Options), `send_mail`, `reply_mail` and `send_draft` are removed and `forward_mail` can only create drafts, which leaves 25 tools. `unsubscribe` then only drafts unsubscribe emails (one-click unsubscribes still work, since they send no email).
 
-**What it cannot do:** permanently delete mail, change mailbox settings, rules or filters, read contacts or calendar, or touch any mailbox you have not connected.
+**What it cannot do:** permanently delete mail, change mailbox settings, rules or filters, read contacts or calendar, attach a file from anywhere except your outbox folder, or touch any mailbox you have not connected.
+
+### Sending and saving files
+
+Two folders in your home folder, created the first time they are needed:
+
+| Folder | Used for |
+|---|---|
+| `~/Inbox Switchboard/Outbox` | Files you want to send. Put a file here, then ask: "Email the quote.pdf from my outbox to Sam." The assistant can attach files from this folder only. |
+| `~/Inbox Switchboard/Saved` | Attachments the assistant saves for you, in subfolders if you ask ("save it to Invoices/2026-12"). Existing files are never overwritten: a second copy becomes `name (2).pdf`. |
+
+They are separate on purpose: an email cannot get the assistant to send out a private file from elsewhere on your computer, nor to forward an attachment it saved from another email. Up to 14 MB of attachments per email, which most mail servers accept. Change either folder with the options below.
 
 ## Try it and check its score on Glama
 
@@ -300,20 +327,24 @@ Set these as environment variables in the MCP config (`"env": { ... }`):
 | Variable | Effect |
 |---|---|
 | `INBOX_SWITCHBOARD_NO_SEND=1` | Drafts only. Removes `send_mail`, `reply_mail` and `send_draft`, and blocks `forward_mail` from sending. Recommended while you are getting comfortable. |
+| `INBOX_SWITCHBOARD_OUTBOX=/path` | The folder files may be attached from. Default `~/Inbox Switchboard/Outbox`. |
+| `INBOX_SWITCHBOARD_SAVED=/path` | The folder attachments are saved into. Default `~/Inbox Switchboard/Saved`. |
 | `INBOX_SWITCHBOARD_VAULT=file` | Only for computers with no password vault (for example a headless Linux server). Stores keys, sign-ins and app passwords in one file only your account can read, in `~/.config/inbox-switchboard/` or `$INBOX_SWITCHBOARD_HOME`. |
 
 ## Security
 
 How it is built:
 
-- **Local only.** The server talks only to your mail providers: Google (`accounts.google.com`, `oauth2.googleapis.com`, `gmail.googleapis.com`), Microsoft (`login.microsoftonline.com`, `graph.microsoft.com`), and the IMAP and SMTP servers of the mailboxes you add. No analytics, no update checks, no third-party services. To guess who hosts a custom domain it asks your computer's normal DNS for the domain's MX records.
+- **Local only.** Apart from one-click unsubscribe requests you ask for, the server talks only to your mail providers: Google (`accounts.google.com`, `oauth2.googleapis.com`, `gmail.googleapis.com`), Microsoft (`login.microsoftonline.com`, `graph.microsoft.com`), and the IMAP and SMTP servers of the mailboxes you add. No analytics, no update checks, no third-party services. To guess who hosts a custom domain it asks your computer's normal DNS for the domain's MX records.
 - **Keys live in the vault, not in files.** The Google key, a Microsoft app ID if you use your own, each mailbox sign-in and each app password are stored in the operating system's password vault: Keychain on macOS, the Secret Service keyring on Linux, and a file encrypted for your Windows account (DPAPI) on Windows. Secrets are handed to the vault on standard input, never on a command line. No secret is bundled with this repository; the only built-in value is the public Microsoft app ID.
 - **The assistant never handles a key or password.** You store them yourself with `setup` and `add-imap`, which reads the app password without showing it on screen. The server tells the assistant not to ask for keys or passwords, open key files or print them.
 - **Encrypted connections only.** IMAP uses TLS on port 993; SMTP uses TLS on 465 or STARTTLS on 587, and refuses to sign in to a server that does not offer encryption.
 - **Upgrading is automatic.** If version 1.0 left `oauth-client.json` and `tokens.json` on disk, the first run moves them into the vault and deletes the files.
 - **Careful sign-in.** The Google and Microsoft sign-ins use PKCE and a one-time state value, listen on the loopback address only (`127.0.0.1`, and `::1` for Microsoft's `localhost`), and refuse to store a mailbox unless the provider confirms the approved account owns the address you asked for (for Microsoft: one of the addresses Microsoft reports for the account), or under an address already connected through another provider. `add-imap` tests the password before saving it.
-- **Least privilege that still works.** It requests Google's `gmail.modify`, which cannot permanently delete mail, and Microsoft's `Mail.ReadWrite` + `Mail.Send`. IMAP has no permission scopes: an app password gives full mailbox access, so the server itself only ever moves mail to Trash. It never runs a bare `EXPUNGE`: the only messages it removes for good are the originals of mail it has just copied to another folder (a move) and a draft it has just sent, each by its exact ID, and only after checking the draft really is a draft in the Drafts folder.
-- **One file, no dependencies.** [`server.mjs`](plugins/inbox-switchboard/server.mjs) is about 1,800 lines, IMAP and SMTP included. You can read all of it.
+- **Least privilege that still works.** It requests Google's `gmail.modify`, which cannot permanently delete mail, and Microsoft's `Mail.ReadWrite` + `Mail.Send`. IMAP has no permission scopes: an app password gives full mailbox access, so the server itself only ever moves mail to Trash. It never runs a bare `EXPUNGE`: the only messages it removes for good are the originals of mail it has just copied to another folder (a move), a draft it has just sent, each by its exact ID, and only after checking the draft really is a draft in the Drafts folder. Discarded drafts, and the old copy of a draft it has rewritten (IMAP cannot edit a message in place), go to Trash.
+- **Files stay in two folders.** Attachments can only be read from the outbox folder and saved into the saved folder; links that would lead outside them (`..`, symlinks) are refused, and saving never overwrites a file.
+- **Unsubscribe links are handled with care.** Only the standard one-click unsubscribe is ever called, as a single POST to a public `https` address on port 443. Links that point to this computer, a local network or a cloud metadata address are refused, redirects are not followed, and nothing from your mailbox is sent with it. Unsubscribe pages that need clicking are handed to you to open yourself.
+- **One file, no dependencies.** [`server.mjs`](plugins/inbox-switchboard/server.mjs) is about 2,500 lines, IMAP and SMTP included. You can read all of it.
 
 What to keep in mind:
 
