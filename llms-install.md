@@ -31,13 +31,9 @@ npx -y inbox-switchboard setup
 
 This stores the key in the computer's password vault and deletes the download.
 
-### Outlook: Microsoft app
+### Outlook: nothing to set up
 
-The person registers an app in the Microsoft Entra admin center (App registrations > New registration; account type "any organizational directory and personal Microsoft accounts"; redirect URI platform "Public client/native (mobile & desktop)" with the URI `http://localhost`), copies the Application (client) ID, and runs in their own terminal:
-
-```
-npx -y inbox-switchboard setup-microsoft <client-id>
-```
+Outlook, Hotmail and Microsoft 365 use the built-in Inbox Switchboard Microsoft app. Call `authorize_mailbox` with the address and give the person the sign-in link. A company Microsoft 365 may need IT approval; alternatively the person registers their own app and runs `npx -y inbox-switchboard setup-microsoft <client-id>`.
 
 ### Yahoo, iCloud and other IMAP mail: app password
 

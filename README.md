@@ -33,7 +33,7 @@ Most AI assistants let you connect a single inbox. If you run a business you pro
   | Provider | How it connects |
   |---|---|
   | Gmail and Google Workspace | Google sign-in (your own Google key) |
-  | Outlook.com, Hotmail, Live, Microsoft 365 | Microsoft sign-in (your own Microsoft app) |
+  | Outlook.com, Hotmail, Live, Microsoft 365 | Microsoft sign-in, nothing to set up |
   | Yahoo, AOL, iCloud, Fastmail, Zoho, GMX | IMAP + SMTP with an app password, servers filled in for you |
   | Any other provider (your web host, cPanel mail…) | IMAP + SMTP with the server names your provider gives you |
 
@@ -47,7 +47,7 @@ Most AI assistants let you connect a single inbox. If you run a business you pro
 
 <p align="center"><img src="docs/how-it-works.png" alt="Your inboxes connect to Inbox Switchboard on your computer, which connects to your AI assistant" width="820"></p>
 
-For Gmail you create your own free Google "app" (an OAuth client) once; for Outlook, your own free Microsoft app. Each mailbox then signs in through the provider's normal consent screen. For Yahoo, iCloud and other IMAP providers you create an app password at the provider and type it into your own terminal. Keys, sign-ins and passwords are kept in your computer's password vault (Keychain on a Mac), never in a plain file and never in the chat.
+For Gmail you create your own free Google "app" (an OAuth client) once; Outlook needs no setup. Each mailbox then signs in through the provider's normal consent screen. For Yahoo, iCloud and other IMAP providers you create an app password at the provider and type it into your own terminal. Keys, sign-ins and passwords are kept in your computer's password vault (Keychain on a Mac), never in a plain file and never in the chat.
 
 You only set up the providers you use. Someone with just a Yahoo and an iCloud address skips the Google and Microsoft steps entirely.
 
@@ -154,23 +154,22 @@ Inbox Switchboard works out who hosts an address from its domain and, for your o
 
 ### Outlook, Hotmail and Microsoft 365
 
-Outlook mailboxes sign in through your own free Microsoft app, the same idea as the Google key. It takes about five minutes.
+Nothing to set up. Ask your assistant to "Connect my mailbox you@outlook.com" and approve on Microsoft's screen.
 
-1. Go to the [Microsoft Entra admin center](https://entra.microsoft.com/) → **App registrations** → **New registration**. (Signing in with a personal Outlook.com account: if it asks you to create a directory or a free Azure account first, do that; it costs nothing.)
-2. Name: `Inbox Switchboard`. Supported account types:
-   - **Accounts in any organizational directory and personal Microsoft accounts** if you have Outlook.com / Hotmail addresses, or work mailboxes in more than one company.
-   - **Accounts in this organizational directory only** if every mailbox is in your own Microsoft 365. Note the **Directory (tenant) ID** on the Overview page.
-3. Redirect URI: choose the platform **Public client/native (mobile & desktop)** and enter `http://localhost`. Click **Register**.
-4. On the Overview page copy the **Application (client) ID**, then run in your terminal:
+- The sign-in uses the Inbox Switchboard app registered with Microsoft. Its ID is built in and is not a secret: it only names the app on Microsoft's sign-in page. There is no client secret, each sign-in is protected with PKCE, and your mail and sign-ins still go only between your computer and Microsoft.
+- Inbox Switchboard asks for `Mail.ReadWrite`, `Mail.Send`, `User.Read` and `offline_access`, which do not include permanent deletion.
+- Microsoft marks the app **unverified** on that screen until its publisher verification is complete. Personal Outlook.com and Hotmail accounts can approve it. A company Microsoft 365 may block unverified apps until your IT admin approves it, or you can use your own app (below).
+- If your Microsoft account signs in with a non-Microsoft address (such as Gmail), its Outlook mailbox has a separate address, shown at the top left of [outlook.live.com](https://outlook.live.com/). Connect it under that address. Mail you send goes out from the account's main address.
+
+**Prefer your own Microsoft app?** Register one in the [Microsoft Entra admin center](https://entra.microsoft.com/) → **App registrations** → **New registration** (account types: any organizational directory and personal Microsoft accounts, or your directory only; redirect URI platform **Public client/native (mobile & desktop)** with `http://localhost`), then run:
 
 ```bash
 npx -y inbox-switchboard setup-microsoft <Application (client) ID>
 # single-organization app: add  --tenant <Directory (tenant) ID>
+# back to the built-in app:      setup-microsoft --reset
 ```
 
-There is no secret to download: a desktop app like this one proves itself with PKCE at each sign-in. The app ID is not a password, but it is still stored in your vault.
-
-Then ask your assistant to "Connect my mailbox you@outlook.com" and approve on Microsoft's screen. Inbox Switchboard asks Microsoft for `Mail.ReadWrite`, `Mail.Send`, `User.Read` and `offline_access`, which do not include permanent deletion. In a company Microsoft 365, your IT admin may need to approve the app once.
+Outlook mailboxes connected through one app must be reconnected after switching to another.
 
 ### Yahoo, iCloud, AOL and other IMAP mail
 
@@ -308,8 +307,8 @@ Set these as environment variables in the MCP config (`"env": { ... }`):
 How it is built:
 
 - **Local only.** The server talks only to your mail providers: Google (`accounts.google.com`, `oauth2.googleapis.com`, `gmail.googleapis.com`), Microsoft (`login.microsoftonline.com`, `graph.microsoft.com`), and the IMAP and SMTP servers of the mailboxes you add. No analytics, no update checks, no third-party services. To guess who hosts a custom domain it asks your computer's normal DNS for the domain's MX records.
-- **Keys live in the vault, not in files.** The Google key, the Microsoft app ID, each mailbox sign-in and each app password are stored in the operating system's password vault: Keychain on macOS, the Secret Service keyring on Linux, and a file encrypted for your Windows account (DPAPI) on Windows. Secrets are handed to the vault on standard input, never on a command line. Nothing is bundled with this repository.
-- **The assistant never handles a key or password.** You store them yourself with `setup`, `setup-microsoft` and `add-imap`, which reads the app password without showing it on screen. The server tells the assistant not to ask for keys or passwords, open key files or print them.
+- **Keys live in the vault, not in files.** The Google key, a Microsoft app ID if you use your own, each mailbox sign-in and each app password are stored in the operating system's password vault: Keychain on macOS, the Secret Service keyring on Linux, and a file encrypted for your Windows account (DPAPI) on Windows. Secrets are handed to the vault on standard input, never on a command line. No secret is bundled with this repository; the only built-in value is the public Microsoft app ID.
+- **The assistant never handles a key or password.** You store them yourself with `setup` and `add-imap`, which reads the app password without showing it on screen. The server tells the assistant not to ask for keys or passwords, open key files or print them.
 - **Encrypted connections only.** IMAP uses TLS on port 993; SMTP uses TLS on 465 or STARTTLS on 587, and refuses to sign in to a server that does not offer encryption.
 - **Upgrading is automatic.** If version 1.0 left `oauth-client.json` and `tokens.json` on disk, the first run moves them into the vault and deletes the files.
 - **Careful sign-in.** The Google and Microsoft sign-ins use PKCE and a one-time state value, listen on the loopback address only (`127.0.0.1`, and `::1` for Microsoft's `localhost`), and refuse to store a mailbox if the approved account is not the one you asked for. `add-imap` tests the password before saving it.
@@ -333,10 +332,10 @@ What to keep in mind:
 | A mailbox stops working after a week | Same cause: app still in Testing. Publish it, then reconnect the mailbox. |
 | "Wrong account" after approving | You picked a different Google account than the one requested. Ask for a new link. |
 | "authorization has expired or was revoked" | Ask your assistant to connect that mailbox again. |
-| "Setup needed: no Microsoft app is registered yet" | Register the app and run `npx -y inbox-switchboard setup-microsoft <client-id>` ([Outlook](#outlook-hotmail-and-microsoft-365)). |
-| Microsoft: `AADSTS50011` redirect URI mismatch | The app's redirect URI must be exactly `http://localhost` under **Public client/native (mobile & desktop)**. |
+| Microsoft says the app is unverified or needs admin approval | Personal accounts can approve it. For a company Microsoft 365, ask IT to approve it or use your own app ([Outlook](#outlook-hotmail-and-microsoft-365)). |
+| Microsoft: `AADSTS50011` redirect URI mismatch (your own app) | The app's redirect URI must be exactly `http://localhost` under **Public client/native (mobile & desktop)**. |
 | Microsoft: "Need admin approval" | Your company restricts apps. Ask your IT admin to grant consent to the app once. |
-| Microsoft: `AADSTS50020` / account not in tenant | The app is single-organization. Re-register it for "any organizational directory and personal Microsoft accounts", or use a mailbox from that organization. |
+| Microsoft: `AADSTS50020` / account not in tenant (your own app) | The app is single-organization. Re-register it for "any organizational directory and personal Microsoft accounts", or use a mailbox from that organization. |
 | IMAP: `AUTHENTICATIONFAILED` or "Invalid credentials" | Use an app password, not your normal password, and check that IMAP is turned on at the provider. |
 | IMAP: "I do not know the mail servers for …" | Add `--imap` and `--smtp` with the server names from your provider. |
 | IMAP: search finds nothing you can see in the web mail | It searched the inbox only. Ask for `in:archive`, `in:sent` or the folder name. |
