@@ -355,7 +355,8 @@ async function graph(account, path, options = {}) {
 const jsonReq = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const PREFER_TEXT = { Prefer: 'outlook.body-content-type="text"' };
 const MS_LIST = 'id,conversationId,subject,from,receivedDateTime,isRead,flag,hasAttachments,bodyPreview,parentFolderId';
-const MS_FULL = `${MS_LIST},toRecipients,ccRecipients,bccRecipients,replyTo,internetMessageId,isDraft,body`;
+const MS_META = `${MS_LIST},toRecipients,ccRecipients,bccRecipients,replyTo,internetMessageId,isDraft`;
+const MS_FULL = `${MS_META},body`;
 
 const msAddr = r => {
   const e = r?.emailAddress; if (!e?.address) return '';
@@ -1173,7 +1174,11 @@ async function msAddresses(token) {
   const get = async q => (await fetch(`${GRAPH}${q}`, { headers: { Authorization: `Bearer ${token}` } }).then(r => (r.ok ? r.json() : {}), () => ({})));
   const me = await get('');
   const more = await get('?$select=otherMails,proxyAddresses');
-  return [...new Set([me.mail, me.userPrincipalName, ...(more.otherMails || []), ...(more.proxyAddresses || []).map(x => String(x).replace(/^smtp:/i, ''))]
+  // A personal account that signs in with a non-Microsoft address (say Gmail) gets a hidden
+  // Outlook.com mailbox named after its 16-hex-digit account ID. Graph never lists that
+  // address, but the ID it returns proves it.
+  const hidden = /^[0-9a-f]{16}$/i.test(String(me.id || '')) ? `outlook_${me.id}@outlook.com` : null;
+  return [...new Set([me.mail, me.userPrincipalName, hidden, ...(more.otherMails || []), ...(more.proxyAddresses || []).map(x => String(x).replace(/^smtp:/i, ''))]
     .filter(x => x && String(x).includes('@')).map(x => String(x).toLowerCase()))];
 }
 
@@ -1478,7 +1483,7 @@ async function callOutlook(name, a) {
     case 'get_message': {
       if (a.format === 'raw') return text({ id: a.messageId, raw: (await graph(a.account, `messages/${id(a.messageId)}/$value`, { raw: true })).toString('base64url') });
       const full = a.format !== 'metadata';
-      const m = await graph(a.account, `messages/${id(a.messageId)}?$select=${full ? MS_FULL : MS_FULL.replace(',body', '')}`, { headers: PREFER_TEXT });
+      const m = await graph(a.account, `messages/${id(a.messageId)}?$select=${full ? MS_FULL : MS_META}`, { headers: PREFER_TEXT });
       const o = msNorm(m, true);
       if (m.hasAttachments) {
         const at = await graph(a.account, `messages/${id(a.messageId)}/attachments?$select=id,name,contentType,size,isInline`);
@@ -1489,7 +1494,7 @@ async function callOutlook(name, a) {
     case 'get_thread': {
       const full = a.format !== 'metadata';
       const f = enc(`conversationId eq '${String(a.threadId).replace(/'/g, "''")}'`);
-      const x = await graph(a.account, `messages?$filter=${f}&$top=100&$select=${full ? MS_FULL : MS_FULL.replace(',body', '')}`, { headers: PREFER_TEXT });
+      const x = await graph(a.account, `messages?$filter=${f}&$top=100&$select=${full ? MS_FULL : MS_META}`, { headers: PREFER_TEXT });
       const messages = (x.value || []).map(m => msNorm(m, true)).sort((p, q) => new Date(p.date) - new Date(q.date));
       return text({ id: a.threadId, messages });
     }
@@ -1531,6 +1536,10 @@ async function callOutlook(name, a) {
     }
     case 'send_draft': {
       requireSend();
+      // Graph will also "send" a message that is not a draft (a received or already-sent one),
+      // so check first: send_draft must only ever send real drafts.
+      const d = await graph(a.account, `messages/${id(a.draftId)}?$select=isDraft`);
+      if (d.isDraft !== true) throw new Error('That message is not a draft, so it was not sent. send_draft only sends drafts; use reply_mail or forward_mail for other messages.');
       await graph(a.account, `messages/${id(a.draftId)}/send`, { method: 'POST' });
       return text(`Sent draft ${a.draftId}.`);
     }
