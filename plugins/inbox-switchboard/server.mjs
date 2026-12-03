@@ -10,6 +10,7 @@
 // (macOS Keychain, Linux Secret Service, Windows DPAPI), never next to this code and
 // never in a plain file unless no vault exists.
 import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
 import tls from 'node:tls';
 import os from 'node:os';
@@ -29,7 +30,7 @@ const NO_SEND = /^(1|true|yes|on)$/i.test(process.env.INBOX_SWITCHBOARD_NO_SEND 
 const SERVICE = process.env.INBOX_SWITCHBOARD_SERVICE || 'inbox-switchboard';
 const CMD = 'npx -y inbox-switchboard';
 const SETUP_COMMAND = `${CMD} setup`;
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 // Files the assistant may attach come only from OUTBOX; saved attachments go only into SAVED.
 // Two separate folders, so text in an email cannot get a private file sent out, nor get a
 // saved attachment from one email mailed on to someone else.
@@ -1632,6 +1633,24 @@ function privateAddress(ip) {
   if (n[0] === 0x2002) return privateAddress(`${n[1] >> 8}.${n[1] & 255}.${n[2] >> 8}.${n[2] & 255}`); // 6to4
   return (n[0] & 0xfe00) === 0xfc00 || (n[0] & 0xffc0) === 0xfe80 || (n[0] & 0xffc0) === 0xfec0 || (n[0] & 0xff00) === 0xff00 || n[0] === 0x2001 && n[1] === 0xdb8;
 }
+// POST the one-click body. The connection resolves the host itself and accepts only public
+// addresses, so a name that changes its answer after publicHttps checked it gets nowhere.
+function oneClickPost(u) {
+  if (process.env.INBOX_SWITCHBOARD_TEST && globalThis.__isbOneClick) return globalThis.__isbOneClick(u);
+  return new Promise((resolve, reject) => {
+    const lookup = (host, opts, cb) => dns.lookup(host, { all: true }).then(list => {
+      if (!list.length || list.some(x => privateAddress(x.address))) return cb(new Error('the link does not point to a public address'));
+      return opts.all ? cb(null, list) : cb(null, list[0].address, list[0].family);
+    }, cb);
+    const body = 'List-Unsubscribe=One-Click';
+    const req = https.request(u, { method: 'POST', lookup, timeout: 15000, headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': body.length } },
+      res => { res.resume(); resolve(res.statusCode); });
+    req.on('timeout', () => req.destroy(new Error('timed out')));
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+
 async function publicHttps(link) {
   let u; try { u = new URL(link); } catch { return null; }
   if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443')) return null;
@@ -2289,10 +2308,10 @@ async function unsubscribe(a, kind) {
     const u = await publicHttps(web);
     if (u) {
       try {
-        const r = await fetch(u, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click', signal: AbortSignal.timeout(15000) });
-        if (r.status < 400) return text(`Unsubscribed from ${from} (one-click, the sender's server answered ${r.status}). Mail already on its way may still arrive for a few days.`);
-        if (!mail) return text(`The one-click unsubscribe for ${from} failed (${r.status}). The user can open this link in a browser instead: ${web}`);
-      } catch (e) { if (!mail) return text(`The one-click unsubscribe for ${from} did not answer (${e.name === 'TimeoutError' ? 'timed out' : e.message}). The user can open this link in a browser instead: ${web}`); }
+        const status = await oneClickPost(u); // redirects are never followed
+        if (status < 400) return text(`Unsubscribed from ${from} (one-click, the sender's server answered ${status}). Mail already on its way may still arrive for a few days.`);
+        if (!mail) return text(`The one-click unsubscribe for ${from} failed (${status}). The user can open this link in a browser instead: ${web}`);
+      } catch (e) { if (!mail) return text(`The one-click unsubscribe for ${from} did not answer (${e.message}). The user can open this link in a browser instead: ${web}`); }
     } else if (!mail) return text(`The unsubscribe link for ${from} does not point to a public web address, so it was not called. Mark the message as spam instead.`);
   }
   if (mail) {
